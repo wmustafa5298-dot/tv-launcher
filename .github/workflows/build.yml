@@ -14,12 +14,17 @@ jobs:
           gradle-version: '8.9'
       - name: Create project
         run: |
-          rm -rf app/src/main/res/drawable
           mkdir -p app/src/main/java/com/shashti/tv app/src/main/res/drawable
+          SANO_RES=""
           if [ -f assets/sano.png ]; then
             cp assets/sano.png app/src/main/res/drawable/sano.png
+            SANO_RES="sano"
           elif [ -f assets/sano.jpg ]; then
             cp assets/sano.jpg app/src/main/res/drawable/sano.jpg
+            SANO_RES="sano"
+          elif [ -f assets/sano.webp ]; then
+            cp assets/sano.webp app/src/main/res/drawable/sano.webp
+            SANO_RES="sano"
           fi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -31,7 +36,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 18; versionName '18.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 16; versionName '16.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -49,7 +54,7 @@ jobs:
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
-                  <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                  <category android:name="android:intent.category.LEANBACK_LAUNCHER"/>
                 </intent-filter>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -73,7 +78,6 @@ jobs:
           import android.os.Bundle;
           import android.provider.Settings;
           import android.text.Html;
-          import android.text.TextUtils;
           import android.view.*;
           import android.view.animation.*;
           import android.widget.*;
@@ -108,8 +112,6 @@ jobs:
                   t.setText(s);
                   t.setTextSize(size);
                   t.setTextColor(color);
-                  t.setSingleLine(true);
-                  t.setEllipsize(TextUtils.TruncateAt.END);
                   if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
                   return t;
               }
@@ -149,7 +151,7 @@ jobs:
                   if (sweep == null) return;
                   sweep.animate().cancel();
                   sweep.setVisibility(View.VISIBLE);
-                  sweep.setTranslationX(-dp(220));
+                  sweep.setTranslationX(-sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(220));
                   sweep.setAlpha(0.55f);
                   sweep.animate()
                       .translationX(dp(260))
@@ -173,8 +175,8 @@ jobs:
                   if (art != null) {
                       art.animate().cancel();
                       art.animate()
-                          .translationX(focus ? -dp(2) : 0f)
-                          .translationY(focus ? -dp(1) : 0f)
+                          .translationX(focus ? -dp(3) : 0f)
+                          .translationY(focus ? -dp(2) : 0f)
                           .setDuration(220)
                           .start();
                   }
@@ -189,11 +191,11 @@ jobs:
                   }
               }
 
-              Drawable sanoResourceIfExists() {
+              Drawable sanoDrawable() {
                   int resId = getResources().getIdentifier("sano", "drawable", getPackageName());
                   if (resId != 0) {
-                      try { return getResources().getDrawable(resId); }
-                      catch (Exception ignored) { }
+                      Drawable d = getDrawable(resId);
+                      if (d != null) return d;
                   }
                   return null;
               }
@@ -259,50 +261,26 @@ jobs:
                               p.setColor(0xFF0D47A1);
                               canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.05f, p);
                           } else if (mode == 4) {
-                              p.setShader(new RadialGradient(w * 0.5f, h * 0.35f, w * 0.85f, 0xFFFFB74D, 0xFF1B1028, Shader.TileMode.CLAMP));
+                              p.setShader(new RadialGradient(w * 0.5f, h * 0.45f, w * 0.6f, 0xFFE8F5E9, 0xFF455A64, Shader.TileMode.CLAMP));
                               canvas.drawRect(r, p);
                               p.setShader(null);
-                              float cx = w * 0.5f, cy = h * 0.46f, rad = Math.min(w, h) * 0.27f;
-                              p.setColor(0xFFF6C453);
-                              Path backHair = new Path();
-                              backHair.moveTo(cx - rad * 1.15f, cy + rad * 0.45f);
-                              backHair.lineTo(cx - rad * 0.9f, cy - rad * 1.15f);
-                              backHair.lineTo(cx + rad * 0.9f, cy - rad * 1.15f);
-                              backHair.lineTo(cx + rad * 1.15f, cy + rad * 0.45f);
-                              backHair.close();
-                              canvas.drawPath(backHair, p);
-                              p.setColor(0xFF14161D);
-                              canvas.drawRoundRect(new RectF(cx - rad * 1.25f, cy + rad * 0.72f, cx + rad * 1.25f, h + 20), 40, 40, p);
-                              p.setColor(0xFFF8D6BA);
-                              Path face = new Path();
-                              face.moveTo(cx - rad * 0.72f, cy - rad * 0.55f);
-                              face.lineTo(cx + rad * 0.72f, cy - rad * 0.55f);
-                              face.lineTo(cx + rad * 0.58f, cy + rad * 0.45f);
-                              face.lineTo(cx, cy + rad * 0.95f);
-                              face.lineTo(cx - rad * 0.58f, cy + rad * 0.45f);
-                              face.close();
-                              canvas.drawPath(face, p);
-                              p.setColor(0xFF17181F);
-                              canvas.drawRoundRect(new RectF(cx - rad * 0.48f, cy - rad * 0.08f, cx - rad * 0.14f, cy + rad * 0.08f), 8, 8, p);
-                              canvas.drawRoundRect(new RectF(cx + rad * 0.14f, cy - rad * 0.08f, cx + rad * 0.48f, cy + rad * 0.08f), 8, 8, p);
+                              float cx = w * 0.5f, cy = h * 0.44f, rad = Math.min(w, h) * 0.28f;
+                              p.setColor(0xFF1A1E24);
+                              canvas.drawCircle(cx - rad * 0.72f, cy - rad * 0.72f, rad * 0.36f, p);
+                              canvas.drawCircle(cx + rad * 0.72f, cy - rad * 0.72f, rad * 0.36f, p);
+                              p.setColor(0xFFF7F9FC);
+                              canvas.drawCircle(cx, cy, rad, p);
+                              p.setColor(0xFF1A1E24);
+                              canvas.drawOval(new RectF(cx - rad * 0.62f, cy - rad * 0.28f, cx - rad * 0.12f, cy + rad * 0.22f), p);
+                              canvas.drawOval(new RectF(cx + rad * 0.12f, cy - rad * 0.28f, cx + rad * 0.62f, cy + rad * 0.22f), p);
+                              p.setColor(0xFF00BFA5);
+                              canvas.drawCircle(cx - rad * 0.34f, cy - rad * 0.05f, rad * 0.11f, p);
+                              canvas.drawCircle(cx + rad * 0.34f, cy - rad * 0.05f, rad * 0.11f, p);
                               p.setColor(Color.WHITE);
-                              canvas.drawCircle(cx - rad * 0.36f, cy - rad * 0.03f, rad * 0.035f, p);
-                              canvas.drawCircle(cx + rad * 0.26f, cy - rad * 0.03f, rad * 0.035f, p);
-                              p.setColor(0xFFB85A4A);
-                              p.setStrokeWidth(Math.max(2.5f, rad * 0.045f));
-                              canvas.drawLine(cx + rad * 0.48f, cy + rad * 0.18f, cx + rad * 0.62f, cy + rad * 0.38f, p);
-                              p.setColor(0xFFFFD56B);
-                              Path bangs = new Path();
-                              bangs.moveTo(cx - rad * 0.92f, cy - rad * 0.35f);
-                              bangs.lineTo(cx - rad * 0.55f, cy - rad * 1.15f);
-                              bangs.lineTo(cx + rad * 0.55f, cy - rad * 1.15f);
-                              bangs.lineTo(cx + rad * 0.92f, cy - rad * 0.35f);
-                              bangs.lineTo(cx + rad * 0.46f, cy - rad * 0.58f);
-                              bangs.lineTo(cx + rad * 0.12f, cy - rad * 0.28f);
-                              bangs.lineTo(cx - rad * 0.22f, cy - rad * 0.64f);
-                              bangs.lineTo(cx - rad * 0.56f, cy - rad * 0.32f);
-                              bangs.close();
-                              canvas.drawPath(bangs, p);
+                              canvas.drawCircle(cx - rad * 0.38f, cy - rad * 0.09f, rad * 0.045f, p);
+                              canvas.drawCircle(cx + rad * 0.30f, cy - rad * 0.09f, rad * 0.045f, p);
+                              p.setColor(0xFF1A1E24);
+                              canvas.drawOval(new RectF(cx - rad * 0.12f, cy + rad * 0.22f, cx + rad * 0.12f, cy + rad * 0.38f), p);
                           } else if (mode == 5) {
                               p.setColor(0xFFFFE082);
                               canvas.drawCircle(w * 0.72f, h * 0.3f, h * 0.18f, p);
@@ -331,7 +309,7 @@ jobs:
                               p.setColor(0xCC00E676); canvas.drawCircle(w * 0.5f, h * 0.62f, h * 0.2f, p);
                           }
 
-                          p.setShader(new LinearGradient(0, h * 0.62f, 0, h, 0x00000000, 0x99000000, Shader.TileMode.CLAMP));
+                          p.setShader(new LinearGradient(0, h * 0.62f, 0, h, 0x00000000, 0x88000000, Shader.TileMode.CLAMP));
                           canvas.drawRect(0, h * 0.62f, w, h, p);
                           p.setShader(null);
                       }
@@ -345,12 +323,15 @@ jobs:
                   return new Drawable() {
                       @Override public void draw(Canvas canvas) {
                           Rect r = getBounds();
-                          float cx = r.exactCenterX(), cy = r.exactCenterY();
+                          float cx = r.exactCenterX();
+                          float cy = r.exactCenterY();
                           float rad = Math.min(r.width(), r.height()) * 0.5f;
+
                           int save = canvas.save();
                           Path clip = new Path();
                           clip.addCircle(cx, cy, rad, Path.Direction.CW);
                           canvas.clipPath(clip);
+
                           Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
                           float left = cx - rad, top = cy - rad, right = cx + rad, bottom = cy + rad;
 
@@ -402,6 +383,7 @@ jobs:
                               p.setColor(0xFF006A4E); canvas.drawRect(left, top, right, bottom, p);
                               p.setColor(0xFFF42A41); canvas.drawCircle(cx - rad * 0.08f, cy, rad * 0.44f, p);
                           }
+
                           canvas.restoreToCount(save);
                       }
                       @Override public void setAlpha(int alpha) {}
@@ -410,53 +392,7 @@ jobs:
                   };
               }
 
-              Drawable playStoreIcon() {
-                  return new Drawable() {
-                      @Override public void draw(Canvas canvas) {
-                          Rect r = getBounds();
-                          float w = r.width(), h = r.height(), cy = h * 0.5f;
-                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          Path blue = new Path(); blue.moveTo(0, 0); blue.lineTo(0, h); blue.lineTo(w * 0.56f, cy); blue.close();
-                          p.setColor(0xFF00B0FF); canvas.drawPath(blue, p);
-                          Path green = new Path(); green.moveTo(0, 0); green.lineTo(w, cy - h * 0.14f); green.lineTo(w * 0.56f, cy); green.close();
-                          p.setColor(0xFF00E676); canvas.drawPath(green, p);
-                          Path red = new Path(); red.moveTo(0, h); red.lineTo(w, cy + h * 0.14f); red.lineTo(w * 0.56f, cy); red.close();
-                          p.setColor(0xFFFF1744); canvas.drawPath(red, p);
-                          Path yellow = new Path(); yellow.moveTo(w * 0.56f, cy); yellow.lineTo(w, cy - h * 0.14f); yellow.lineTo(w, cy + h * 0.14f); yellow.close();
-                          p.setColor(0xFFFFEA00); canvas.drawPath(yellow, p);
-                      }
-                      @Override public void setAlpha(int alpha) {}
-                      @Override public void setColorFilter(ColorFilter colorFilter) {}
-                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-                  };
-              }
-
-              Drawable ytTvIcon() {
-                  return new Drawable() {
-                      @Override public void draw(Canvas canvas) {
-                          Rect r = getBounds();
-                          float w = r.width(), h = r.height();
-                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          RectF tv = new RectF(0, h * 0.08f, w, h * 0.78f);
-                          p.setColor(0xFFFF0000);
-                          canvas.drawRoundRect(tv, dp(4), dp(4), p);
-                          p.setColor(Color.WHITE);
-                          Path tri = new Path();
-                          tri.moveTo(w * 0.38f, h * 0.24f);
-                          tri.lineTo(w * 0.38f, h * 0.62f);
-                          tri.lineTo(w * 0.70f, h * 0.43f);
-                          tri.close();
-                          canvas.drawPath(tri, p);
-                          p.setStrokeWidth(dp(2.5f));
-                          canvas.drawLine(w * 0.28f, h * 0.92f, w * 0.72f, h * 0.92f, p);
-                      }
-                      @Override public void setAlpha(int alpha) {}
-                      @Override public void setColorFilter(ColorFilter colorFilter) {}
-                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-                  };
-              }
-
-              FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn) {
+              FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt) {
                   FrameLayout f = new FrameLayout(this);
                   f.setClipChildren(false);
                   f.setFocusable(true);
@@ -472,22 +408,9 @@ jobs:
                   f.addView(glow, glp);
 
                   final ImageView art = new ImageView(this);
-                  Drawable custom = (mode == 4) ? sanoResourceIfExists() : null;
-                  if (custom != null) {
-                      art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                      art.setImageDrawable(custom);
-                  } else {
-                      art.setScaleType(ImageView.ScaleType.FIT_XY);
-                      art.setImageDrawable(posterDrawable(mode, c1, c2));
-                  }
+                  art.setScaleType(customArt != null ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_XY);
+                  art.setImageDrawable(customArt != null ? customArt : posterDrawable(mode, c1, c2));
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
-
-                  if (custom != null) {
-                      View scrim = new View(this);
-                      scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                          new int[] { 0x00000000, 0xCC000000 }));
-                      f.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
-                  }
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -602,7 +525,7 @@ jobs:
                   return f;
               }
 
-              View bottomTile(String label, int a, int b, int textColor, int iconMode, Runnable run) {
+              View bottomTile(String label, int a, int b, int textColor, boolean html, Runnable run) {
                   FrameLayout boxTile = new FrameLayout(this);
                   boxTile.setFocusable(true);
                   boxTile.setClipChildren(true);
@@ -624,32 +547,12 @@ jobs:
                   border.setVisibility(View.INVISIBLE);
                   boxTile.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
-                  LinearLayout content = box(false);
-                  content.setGravity(Gravity.CENTER);
-                  content.setPadding(dp(8), 0, dp(8), 0);
+                  TextView t = text(label, html ? 15 : 16, textColor, true);
+                  if (html) t.setText(Html.fromHtml("YouTube <font color='#FFFFFF'><b>TV</b></font>"));
+                  t.setGravity(Gravity.CENTER);
+                  boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  if (iconMode == 1) {
-                      ImageView ic = new ImageView(this);
-                      ic.setImageDrawable(ytTvIcon());
-                      LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(24), dp(20));
-                      ip.setMargins(0, 0, dp(6), 0);
-                      content.addView(ic, ip);
-                      TextView t = text(label, 13, textColor, true);
-                      t.setText(Html.fromHtml("YouTube <font color='#FF6B6B'><b>TV</b></font>"));
-                      content.addView(t);
-                  } else if (iconMode == 2) {
-                      ImageView ic = new ImageView(this);
-                      ic.setImageDrawable(playStoreIcon());
-                      LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(20), dp(20));
-                      ip.setMargins(0, 0, dp(6), 0);
-                      content.addView(ic, ip);
-                      content.addView(text(label, 13, textColor, true));
-                  } else {
-                      content.addView(text(label, 17, textColor, true));
-                  }
-
-                  boxTile.addView(content, new FrameLayout.LayoutParams(-1, -1));
-                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.09f, content, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.09f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -687,26 +590,26 @@ jobs:
                   LinearLayout middle = box(true);
 
                   LinearLayout row1 = box(false);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false);
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, sanoDrawable());
                   add(row1, onlineTv, 2.35f, 4);
-                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false), 1f, 4);
-                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false), 1f, 4);
-                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false), 1f, 4);
+                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, null), 1f, 4);
+                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, null), 1f, 4);
+                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, null), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
-                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true), 1f, 4);
-                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true), 1f, 4);
-                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true), 1f, 4);
-                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true), 1f, 4);
+                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, null), 1f, 4);
+                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, null), 1f, 4);
+                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, null), 1f, 4);
+                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, null), 1f, 4);
                   add(middle, row2, 1.25f, 2);
 
                   LinearLayout row3 = box(false);
-                  add(row3, bottomTile("H265", 0xFF0099EE, 0xFF0077CC, Color.WHITE, 0, () -> show("فيديو")), 1f, 4);
-                  add(row3, bottomTile("YouTube TV", 0xFF1B1B24, 0xFF111118, Color.WHITE, 1, () -> youtube()), 1.15f, 4);
-                  add(row3, bottomTile("Google Play", 0xFF1B1F2A, 0xFF11151E, Color.WHITE, 2, () -> store()), 1.15f, 4);
-                  add(row3, bottomTile("RADIO", 0xFF1C6F94, 0xFF0D3A58, Color.WHITE, 0, () -> show("راديو")), 1f, 4);
-                  add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, 0, () -> show(null)), 1f, 4);
+                  add(row3, bottomTile("H265", 0xFF0099EE, 0xFF0077CC, Color.WHITE, false, () -> show("فيديو")), 1f, 4);
+                  add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
+                  add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> store()), 1f, 4);
+                  add(row3, bottomTile("RADIO", 0xFF1C6F94, 0xFF0D3A58, Color.WHITE, false, () -> show("راديو")), 1f, 4);
+                  add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
                   add(middle, row3, 0.9f, 2);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
 
@@ -863,8 +766,7 @@ jobs:
               }
           }
           EOF
-      - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
+      - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: shashti-apk
