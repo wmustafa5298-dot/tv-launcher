@@ -24,7 +24,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 13; versionName '13.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 15; versionName '15.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -56,6 +56,7 @@ jobs:
           cat > app/src/main/java/com/shashti/tv/MainActivity.java <<'EOF'
           package com.shashti.tv;
 
+          import android.animation.*;
           import android.app.*;
           import android.content.*;
           import android.content.pm.*;
@@ -75,6 +76,7 @@ jobs:
               final List<App> apps = new ArrayList<>();
               SharedPreferences prefs;
               AlertDialog window;
+              ValueAnimator activePulse;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -117,18 +119,66 @@ jobs:
                   parent.addView(v, p);
               }
 
-              void animateFocus(View v, boolean focus, float scaleTo) {
-                  v.animate().cancel();
-                  v.setTranslationZ(focus ? dp(16) : 0);
-                  v.animate()
-                      .scaleX(focus ? scaleTo : 1f)
-                      .scaleY(focus ? scaleTo : 1f)
-                      .setDuration(focus ? 220 : 160)
-                      .setInterpolator(focus ? new OvershootInterpolator(1.6f) : new DecelerateInterpolator())
+              void startPulse(final View glow, final View border) {
+                  if (activePulse != null) activePulse.cancel();
+                  if (glow == null) return;
+                  activePulse = ValueAnimator.ofFloat(0.35f, 0.95f);
+                  activePulse.setDuration(750);
+                  activePulse.setRepeatMode(ValueAnimator.REVERSE);
+                  activePulse.setRepeatCount(ValueAnimator.INFINITE);
+                  activePulse.setInterpolator(new AccelerateDecelerateInterpolator());
+                  activePulse.addUpdateListener(anim -> {
+                      float val = (Float) anim.getAnimatedValue();
+                      glow.setAlpha(val);
+                      if (border != null) border.setAlpha(0.75f + (val * 0.25f));
+                  });
+                  activePulse.start();
+              }
+
+              void playSweep(final View sweep) {
+                  if (sweep == null) return;
+                  sweep.animate().cancel();
+                  sweep.setVisibility(View.VISIBLE);
+                  sweep.setTranslationX(-sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(220));
+                  sweep.setAlpha(0.55f);
+                  sweep.animate()
+                      .translationX(dp(260))
+                      .alpha(0f)
+                      .setDuration(520)
+                      .setInterpolator(new DecelerateInterpolator())
+                      .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
                       .start();
               }
 
-              // بوسترات فنية متعددة الطبقات أقرب ما يمكن للصورة الأصلية
+              void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
+                  v.animate().cancel();
+                  v.setTranslationZ(focus ? dp(20) : 0);
+                  v.animate()
+                      .scaleX(focus ? scaleTo : 1f)
+                      .scaleY(focus ? scaleTo : 1f)
+                      .setDuration(focus ? 240 : 160)
+                      .setInterpolator(focus ? new OvershootInterpolator(1.75f) : new DecelerateInterpolator())
+                      .start();
+
+                  if (art != null) {
+                      art.animate().cancel();
+                      art.animate()
+                          .translationX(focus ? -dp(3) : 0f)
+                          .translationY(focus ? -dp(2) : 0f)
+                          .setDuration(220)
+                          .start();
+                  }
+
+                  if (focus) {
+                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
+                      if (glow != null) { glow.setVisibility(View.VISIBLE); startPulse(glow, border); }
+                      playSweep(sweep);
+                  } else {
+                      if (border != null) border.setVisibility(View.INVISIBLE);
+                      if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
+                  }
+              }
+
               Drawable posterDrawable(final int mode, final int c1, final int c2) {
                   return new Drawable() {
                       @Override public void draw(Canvas canvas) {
@@ -136,27 +186,24 @@ jobs:
                           int w = r.width(), h = r.height();
                           Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-                          // خلفية متدرجة
                           p.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
                           canvas.drawRect(r, p);
                           p.setShader(null);
 
-                          if (mode == 1) { // ONLINE TV: شمس ذهبية + ظل مصور + قوس أبيض نظيف
+                          if (mode == 1) {
                               p.setShader(new RadialGradient(w * 0.35f, h * 0.35f, w * 0.55f, 0xFFFFD89B, 0x00FF7E5F, Shader.TileMode.CLAMP));
                               canvas.drawRect(r, p);
                               p.setShader(null);
-                              // ظل المصور والكاميرا
                               p.setColor(0xDD1A0F14);
                               canvas.drawCircle(w * 0.28f, h * 0.52f, h * 0.14f, p);
                               canvas.drawRoundRect(new RectF(w * 0.14f, h * 0.64f, w * 0.42f, h), 20, 20, p);
                               canvas.drawRoundRect(new RectF(w * 0.36f, h * 0.44f, w * 0.52f, h * 0.56f), 8, 8, p);
-                              // قوس أبيض بارز مثل الصورة الأصلية
                               p.setColor(0xF0FFFFFF);
                               p.setStyle(Paint.Style.STROKE);
                               p.setStrokeWidth(Math.max(18f, w * 0.14f));
                               canvas.drawArc(new RectF(w * 0.42f, -h * 0.08f, w * 1.18f, h * 1.18f), 115, 130, false, p);
                               p.setStyle(Paint.Style.FILL);
-                          } else if (mode == 2) { // MOVIES: طابع باتمان / خيال مظلم وإضاءة سيان
+                          } else if (mode == 2) {
                               p.setShader(new RadialGradient(w * 0.55f, h * 0.38f, w * 0.5f, 0xAA4FC3F7, 0x00000000, Shader.TileMode.CLAMP));
                               canvas.drawRect(r, p);
                               p.setShader(null);
@@ -172,11 +219,10 @@ jobs:
                               cowl.lineTo(w * 0.8f, h);
                               cowl.close();
                               canvas.drawPath(cowl, p);
-                              // عينان مضيئتان
                               p.setColor(0xFFB3E5FC);
                               canvas.drawRoundRect(new RectF(w * 0.38f, h * 0.45f, w * 0.47f, h * 0.49f), 6, 6, p);
                               canvas.drawRoundRect(new RectF(w * 0.53f, h * 0.45f, w * 0.62f, h * 0.49f), 6, 6, p);
-                          } else if (mode == 3) { // SERIES: طابع فايكنغ / زخرفة + عين زرقاء
+                          } else if (mode == 3) {
                               p.setColor(0xFF1F2730);
                               canvas.drawRect(0, 0, w * 0.45f, h, p);
                               p.setColor(0xFFCFD8DC);
@@ -187,14 +233,13 @@ jobs:
                                   canvas.drawLine(w * 0.36f, h * (0.15f + i * 0.12f), w * 0.12f, h * (0.22f + i * 0.12f), p);
                               }
                               p.setStyle(Paint.Style.FILL);
-                              // وجه مضيء وعين زرقاء
                               p.setColor(0xFFD7B8A1);
                               canvas.drawRect(w * 0.45f, 0, w, h, p);
                               p.setColor(0xFF29B6F6);
                               canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.11f, p);
                               p.setColor(0xFF0D47A1);
                               canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.05f, p);
-                          } else if (mode == 4) { // ANIMATION: باندا كيوت بظلال ناعمة
+                          } else if (mode == 4) {
                               p.setShader(new RadialGradient(w * 0.5f, h * 0.45f, w * 0.6f, 0xFFE8F5E9, 0xFF455A64, Shader.TileMode.CLAMP));
                               canvas.drawRect(r, p);
                               p.setShader(null);
@@ -215,20 +260,20 @@ jobs:
                               canvas.drawCircle(cx + rad * 0.30f, cy - rad * 0.09f, rad * 0.045f, p);
                               p.setColor(0xFF1A1E24);
                               canvas.drawOval(new RectF(cx - rad * 0.12f, cy + rad * 0.22f, cx + rad * 0.12f, cy + rad * 0.38f), p);
-                          } else if (mode == 5) { // ARABIC: كثبان ذهبية + غروب
+                          } else if (mode == 5) {
                               p.setColor(0xFFFFE082);
                               canvas.drawCircle(w * 0.72f, h * 0.3f, h * 0.18f, p);
                               Path d1 = new Path();
                               d1.moveTo(0, h); d1.quadTo(w * 0.3f, h * 0.4f, w * 0.7f, h * 0.72f); d1.lineTo(w, h * 0.55f); d1.lineTo(w, h); d1.close();
                               p.setColor(0xCC5D3310); canvas.drawPath(d1, p);
-                          } else if (mode == 6) { // KURDISH: بحر وأفق + جبل
+                          } else if (mode == 6) {
                               p.setColor(0xFFFFB74D);
                               canvas.drawCircle(w * 0.5f, h * 0.46f, h * 0.16f, p);
                               p.setColor(0xCC0D47A1);
                               canvas.drawRect(0, h * 0.56f, w, h, p);
                               p.setColor(0x664FC3F7);
                               canvas.drawRect(w * 0.28f, h * 0.58f, w * 0.72f, h * 0.65f, p);
-                          } else if (mode == 7) { // SPORT: أضواء ملعب + خطوط
+                          } else if (mode == 7) {
                               p.setShader(new RadialGradient(w * 0.5f, h * 0.2f, w * 0.65f, 0x99FFF176, 0x00000000, Shader.TileMode.CLAMP));
                               canvas.drawRect(r, p);
                               p.setShader(null);
@@ -237,16 +282,88 @@ jobs:
                               p.setStrokeWidth(4f);
                               canvas.drawCircle(w * 0.5f, h * 0.68f, h * 0.24f, p);
                               p.setStyle(Paint.Style.FILL);
-                          } else if (mode == 8) { // KIDS: بالونات وألوان حيوية
+                          } else if (mode == 8) {
                               p.setColor(0xCCFFEB3B); canvas.drawCircle(w * 0.26f, h * 0.36f, h * 0.22f, p);
                               p.setColor(0xCCFF4081); canvas.drawCircle(w * 0.72f, h * 0.38f, h * 0.24f, p);
                               p.setColor(0xCC00E676); canvas.drawCircle(w * 0.5f, h * 0.62f, h * 0.2f, p);
                           }
 
-                          // تعتيم خفيف أسفل البطاقة حتى يبرز النص الأبيض
                           p.setShader(new LinearGradient(0, h * 0.62f, 0, h, 0x00000000, 0x88000000, Shader.TileMode.CLAMP));
                           canvas.drawRect(0, h * 0.62f, w, h, p);
                           p.setShader(null);
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                  };
+              }
+
+              Drawable flagDrawable(final int code) {
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          Rect r = getBounds();
+                          float cx = r.exactCenterX();
+                          float cy = r.exactCenterY();
+                          float rad = Math.min(r.width(), r.height()) * 0.5f;
+
+                          int save = canvas.save();
+                          Path clip = new Path();
+                          clip.addCircle(cx, cy, rad, Path.Direction.CW);
+                          canvas.clipPath(clip);
+
+                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          float left = cx - rad, top = cy - rad, right = cx + rad, bottom = cy + rad;
+
+                          if (code == 0) {
+                              p.setColor(0xFFE30A17); canvas.drawRect(left, top, right, bottom, p);
+                              p.setColor(Color.WHITE); canvas.drawCircle(cx - rad * 0.14f, cy, rad * 0.42f, p);
+                              p.setColor(0xFFE30A17); canvas.drawCircle(cx - rad * 0.03f, cy, rad * 0.33f, p);
+                              p.setColor(Color.WHITE); canvas.drawCircle(cx + rad * 0.36f, cy, rad * 0.12f, p);
+                          } else if (code == 1) {
+                              p.setColor(0xFF239F40); canvas.drawRect(left, top, right, top + rad * 0.67f, p);
+                              p.setColor(Color.WHITE); canvas.drawRect(left, top + rad * 0.67f, right, bottom - rad * 0.67f, p);
+                              p.setColor(0xFFDA0000); canvas.drawRect(left, bottom - rad * 0.67f, right, bottom, p);
+                              canvas.drawCircle(cx, cy, rad * 0.17f, p);
+                          } else if (code == 2) {
+                              p.setColor(0xFF007A5E); canvas.drawRect(left, top, left + rad * 0.67f, bottom, p);
+                              p.setColor(0xFFCE1126); canvas.drawRect(left + rad * 0.67f, top, right - rad * 0.67f, bottom, p);
+                              p.setColor(0xFFFCD116); canvas.drawRect(right - rad * 0.67f, top, right, bottom, p);
+                              canvas.drawCircle(cx, cy, rad * 0.2f, p);
+                          } else if (code == 3) {
+                              p.setColor(0xFFFF9933); canvas.drawRect(left, top, right, top + rad * 0.67f, p);
+                              p.setColor(Color.WHITE); canvas.drawRect(left, top + rad * 0.67f, right, bottom - rad * 0.67f, p);
+                              p.setColor(0xFF138808); canvas.drawRect(left, bottom - rad * 0.67f, right, bottom, p);
+                              p.setColor(0xFF000080); p.setStyle(Paint.Style.STROKE);
+                              p.setStrokeWidth(Math.max(2f, rad * 0.08f));
+                              canvas.drawCircle(cx, cy, rad * 0.22f, p);
+                              p.setStyle(Paint.Style.FILL);
+                          } else if (code == 4) {
+                              p.setColor(0xFF01411C); canvas.drawRect(left, top, right, bottom, p);
+                              p.setColor(Color.WHITE); canvas.drawRect(left, top, left + rad * 0.52f, bottom, p);
+                              canvas.drawCircle(cx + rad * 0.22f, cy, rad * 0.36f, p);
+                              p.setColor(0xFF01411C); canvas.drawCircle(cx + rad * 0.31f, cy - rad * 0.06f, rad * 0.29f, p);
+                              p.setColor(Color.WHITE); canvas.drawCircle(cx + rad * 0.44f, cy - rad * 0.14f, rad * 0.1f, p);
+                          } else if (code == 5) {
+                              p.setColor(0xFF000000); canvas.drawRect(left, top, left + rad * 0.67f, bottom, p);
+                              p.setColor(0xFFD32011); canvas.drawRect(left + rad * 0.67f, top, right - rad * 0.67f, bottom, p);
+                              p.setColor(0xFF007A36); canvas.drawRect(right - rad * 0.67f, top, right, bottom, p);
+                              p.setColor(Color.WHITE); p.setStyle(Paint.Style.STROKE);
+                              p.setStrokeWidth(Math.max(2f, rad * 0.07f));
+                              canvas.drawCircle(cx, cy, rad * 0.22f, p);
+                              p.setStyle(Paint.Style.FILL);
+                          } else if (code == 6) {
+                              p.setColor(0xFF0038A8); canvas.drawRect(left, top, right, cy, p);
+                              p.setColor(0xFFCE1126); canvas.drawRect(left, cy, right, bottom, p);
+                              Path tri = new Path();
+                              tri.moveTo(left, top); tri.lineTo(left, bottom); tri.lineTo(cx + rad * 0.15f, cy); tri.close();
+                              p.setColor(Color.WHITE); canvas.drawPath(tri, p);
+                              p.setColor(0xFFFCD116); canvas.drawCircle(left + rad * 0.42f, cy, rad * 0.16f, p);
+                          } else {
+                              p.setColor(0xFF006A4E); canvas.drawRect(left, top, right, bottom, p);
+                              p.setColor(0xFFF42A41); canvas.drawCircle(cx - rad * 0.08f, cy, rad * 0.44f, p);
+                          }
+
+                          canvas.restoreToCount(save);
                       }
                       @Override public void setAlpha(int alpha) {}
                       @Override public void setColorFilter(ColorFilter colorFilter) {}
@@ -259,10 +376,28 @@ jobs:
                   f.setClipChildren(false);
                   f.setFocusable(true);
 
-                  ImageView art = new ImageView(this);
+                  // هالة توهج خلفية عند التركيز
+                  final View glow = new View(this);
+                  GradientDrawable gBg = new GradientDrawable();
+                  gBg.setColor(0x33FFFFFF);
+                  gBg.setCornerRadius(dp(6));
+                  glow.setBackground(gBg);
+                  glow.setVisibility(View.INVISIBLE);
+                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(-1, -1);
+                  glp.setMargins(-dp(4), -dp(4), -dp(4), -dp(4));
+                  f.addView(glow, glp);
+
+                  final ImageView art = new ImageView(this);
                   art.setScaleType(ImageView.ScaleType.FIT_XY);
                   art.setImageDrawable(posterDrawable(mode, c1, c2));
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
+
+                  // لمعة عابرة
+                  final View sweep = new View(this);
+                  sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
+                  sweep.setVisibility(View.INVISIBLE);
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(90), -1));
 
                   final View focusBorder = new View(this);
                   focusBorder.setBackground(borderShape(2, true));
@@ -297,10 +432,7 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> {
-                      focusBorder.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      animateFocus(v, focus, 1.07f);
-                  });
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.08f, art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> show(key));
                   return f;
               }
@@ -325,66 +457,101 @@ jobs:
 
                   row.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
-                      animateFocus(v, f, 1.08f);
+                      animateFocus(v, f, 1.1f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
               }
 
-              FrameLayout flagCircle(final String name, final int c1, final int c2, final int c3) {
+              FrameLayout flagCircle(final String name, final int code, final TextView countryLabel) {
                   FrameLayout f = new FrameLayout(this);
                   f.setFocusable(true);
                   f.setPadding(dp(2), dp(2), dp(2), dp(2));
-                  View circle = new View(this);
-                  final GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { c1, c2, c3 });
-                  bg.setShape(GradientDrawable.OVAL);
-                  bg.setStroke(dp(2), 0x88FFFFFF);
-                  circle.setBackground(bg);
-                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(40), dp(40));
+
+                  final View glow = new View(this);
+                  GradientDrawable gl = new GradientDrawable();
+                  gl.setShape(GradientDrawable.OVAL);
+                  gl.setColor(0x33FFFFFF);
+                  glow.setBackground(gl);
+                  glow.setVisibility(View.INVISIBLE);
+                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(50), dp(50));
+                  glp.gravity = Gravity.CENTER;
+                  f.addView(glow, glp);
+
+                  ImageView img = new ImageView(this);
+                  img.setImageDrawable(flagDrawable(code));
+                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(44), dp(44));
                   cp.gravity = Gravity.CENTER;
-                  f.addView(circle, cp);
+                  f.addView(img, cp);
+
+                  final View ring = new View(this);
+                  final GradientDrawable rg = new GradientDrawable();
+                  rg.setShape(GradientDrawable.OVAL);
+                  rg.setStroke(dp(2), 0xAAFFFFFF);
+                  ring.setBackground(rg);
+                  FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(44), dp(44));
+                  rlp.gravity = Gravity.CENTER;
+                  f.addView(ring, rlp);
 
                   f.setOnFocusChangeListener((v, focus) -> {
-                      bg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0x55FFFFFF);
-                      animateFocus(v, focus, 1.18f);
+                      rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0xAAFFFFFF);
+                      if (focus && countryLabel != null) {
+                          countryLabel.setText(name);
+                          countryLabel.animate().alpha(0.3f).setDuration(80)
+                              .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
+                      }
+                      animateFocus(v, focus, 1.2f, img, glow, ring, null);
                   });
                   f.setOnClickListener(v -> show(name));
                   return f;
               }
 
               View bottomTile(String label, int a, int b, int textColor, boolean html, Runnable run) {
+                  FrameLayout boxTile = new FrameLayout(this);
+                  boxTile.setFocusable(true);
+                  boxTile.setClipChildren(true);
+                  boxTile.setBackground(solidShape(a, b, 3, false));
+
+                  final View glow = new View(this);
+                  glow.setBackgroundColor(0x22FFFFFF);
+                  glow.setVisibility(View.INVISIBLE);
+                  boxTile.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+
+                  final View sweep = new View(this);
+                  sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
+                  sweep.setVisibility(View.INVISIBLE);
+                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
+
+                  final View border = new View(this);
+                  border.setBackground(borderShape(3, true));
+                  border.setVisibility(View.INVISIBLE);
+                  boxTile.addView(border, new FrameLayout.LayoutParams(-1, -1));
+
                   TextView t = text(label, html ? 17 : 18, textColor, true);
                   if (html) t.setText(Html.fromHtml("You <font color='#FFFFFF'><b>Tube</b></font>"));
                   t.setGravity(Gravity.CENTER);
-                  t.setFocusable(true);
-                  t.setBackground(solidShape(a, b, 3, false));
-                  t.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(solidShape(a, b, 3, f));
-                      animateFocus(v, f, 1.08f);
-                  });
-                  t.setOnClickListener(v -> run.run());
-                  return t;
+                  boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
+
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.09f, t, glow, border, sweep));
+                  boxTile.setOnClickListener(v -> run.run());
+                  return boxTile;
               }
 
               @Override protected void onCreate(Bundle state) {
                   super.onCreate(state);
                   prefs = getSharedPreferences("tv", 0);
 
-                  // خلفية الشاشة الكاملة
                   FrameLayout outer = new FrameLayout(this);
                   outer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                       new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E }));
 
-                  // حاوية بمسافات علوية وسفلية متوازنة حتى ما تمتد البطاقات طولياً زيادة
                   LinearLayout root = box(false);
                   FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-1, -1);
                   rp.gravity = Gravity.CENTER;
-                  int padH = dp(26);
-                  int padV = dp(48); // يلم الواجهة عمودياً نفس أبعاد الصورة الأصلية
-                  root.setPadding(padH, padV, padH, padV);
+                  root.setPadding(dp(26), dp(48), dp(26), dp(48));
                   outer.addView(root, rp);
 
-                  // العمود الأيسر
                   LinearLayout side = box(true);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
@@ -401,7 +568,6 @@ jobs:
                   }
                   root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
 
-                  // الوسط
                   LinearLayout middle = box(true);
 
                   LinearLayout row1 = box(false);
@@ -428,7 +594,6 @@ jobs:
                   add(middle, row3, 0.9f, 2);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
 
-                  // العمود الأيمن
                   LinearLayout right = box(true);
                   right.setPadding(dp(10), dp(4), 0, 0);
 
@@ -445,41 +610,41 @@ jobs:
                   date.setTextColor(0xFFCCCCCC);
                   date.setTextSize(11);
                   date.setGravity(Gravity.CENTER);
-                  date.setPadding(0, dp(2), 0, dp(8));
+                  date.setPadding(0, dp(2), 0, dp(6));
                   right.addView(date);
 
                   TextView sub = text("Turkish", 11, 0xFFB0B0B0, false);
-                  sub.setPadding(dp(8), 0, 0, dp(4));
+                  sub.setGravity(Gravity.CENTER);
+                  sub.setPadding(0, 0, 0, dp(4));
                   right.addView(sub);
 
-                  Object[][] flags = new Object[][] {
-                      { "تركي", 0xFFE30A17, 0xFFE30A17, 0xFFFFFFFF },
-                      { "إيراني", 0xFF239F40, 0xFFFFFFFF, 0xFFDA0000 },
-                      { "أفريقي", 0xFF007A5E, 0xFFCE1126, 0xFFFCD116 },
-                      { "هندي", 0xFFFF9933, 0xFFFFFFFF, 0xFF138808 },
-                      { "باكستاني", 0xFF01411C, 0xFF01411C, 0xFFFFFFFF },
-                      { "أفغاني", 0xFF000000, 0xFFD32011, 0xFF007A36 },
-                      { "فلبيني", 0xFF0038A8, 0xFFFFFFFF, 0xFFCE1126 },
-                      { "بنغالي", 0xFF006A4E, 0xFFF42A41, 0xFF006A4E }
-                  };
+                  String[] names = { "تركي", "إيراني", "أفريقي", "هندي", "باكستاني", "أفغاني", "فلبيني", "بنغالي" };
                   for (int i = 0; i < 8; i += 2) {
                       LinearLayout pair = box(false);
                       for (int j = i; j < i + 2; j++) {
-                          add(pair, flagCircle((String) flags[j][0], (int) flags[j][1], (int) flags[j][2], (int) flags[j][3]), 1f, 3);
+                          add(pair, flagCircle(names[j], j, sub), 1f, 3);
                       }
                       add(right, pair, 1f, 2);
                   }
-                  root.addView(right, new LinearLayout.LayoutParams(dp(125), -1));
+                  root.addView(right, new LinearLayout.LayoutParams(dp(132), -1));
 
                   setContentView(outer);
 
-                  // حركة دخول ناعمة للواجهة بالكامل
-                  root.setAlpha(0f);
-                  root.setScaleX(0.96f);
-                  root.setScaleY(0.96f);
-                  root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(new DecelerateInterpolator()).start();
+                  // دخول متتابع للأعمدة الثلاثة
+                  side.setAlpha(0f); side.setTranslationX(-dp(30));
+                  middle.setAlpha(0f); middle.setScaleX(0.95f); middle.setScaleY(0.95f);
+                  right.setAlpha(0f); right.setTranslationX(dp(30));
+
+                  side.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(40).start();
+                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setStartDelay(110).setInterpolator(new DecelerateInterpolator()).start();
+                  right.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(180).start();
 
                   onlineTv.requestFocus();
+              }
+
+              @Override protected void onDestroy() {
+                  if (activePulse != null) activePulse.cancel();
+                  super.onDestroy();
               }
 
               @Override protected void onResume() { super.onResume(); load(); }
