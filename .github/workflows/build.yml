@@ -15,16 +15,20 @@ jobs:
       - name: Create project
         run: |
           mkdir -p app/src/main/java/com/shashti/tv app/src/main/res/drawable
-          SANO_RES=""
           if [ -f assets/sano.png ]; then
             cp assets/sano.png app/src/main/res/drawable/sano.png
-            SANO_RES="sano"
           elif [ -f assets/sano.jpg ]; then
             cp assets/sano.jpg app/src/main/res/drawable/sano.jpg
-            SANO_RES="sano"
           elif [ -f assets/sano.webp ]; then
             cp assets/sano.webp app/src/main/res/drawable/sano.webp
-            SANO_RES="sano"
+          else
+            for f in assets/sano*; do
+              if [ -f "$f" ]; then
+                ext="${f##*.}"
+                cp "$f" "app/src/main/res/drawable/sano.${ext}"
+                break
+              fi
+            done
           fi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -36,7 +40,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 16; versionName '16.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 17; versionName '17.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -54,7 +58,7 @@ jobs:
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
-                  <category android:name="android:intent.category.LEANBACK_LAUNCHER"/>
+                  <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
                 </intent-filter>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
@@ -134,14 +138,16 @@ jobs:
               void startPulse(final View glow, final View border) {
                   if (activePulse != null) activePulse.cancel();
                   if (glow == null) return;
-                  activePulse = ValueAnimator.ofFloat(0.35f, 0.95f);
-                  activePulse.setDuration(750);
+                  activePulse = ValueAnimator.ofFloat(0.28f, 1.0f);
+                  activePulse.setDuration(560);
                   activePulse.setRepeatMode(ValueAnimator.REVERSE);
                   activePulse.setRepeatCount(ValueAnimator.INFINITE);
                   activePulse.setInterpolator(new AccelerateDecelerateInterpolator());
                   activePulse.addUpdateListener(anim -> {
                       float val = (Float) anim.getAnimatedValue();
                       glow.setAlpha(val);
+                      glow.setScaleX(0.98f + (val * 0.05f));
+                      glow.setScaleY(0.98f + (val * 0.05f));
                       if (border != null) border.setAlpha(0.75f + (val * 0.25f));
                   });
                   activePulse.start();
@@ -151,12 +157,12 @@ jobs:
                   if (sweep == null) return;
                   sweep.animate().cancel();
                   sweep.setVisibility(View.VISIBLE);
-                  sweep.setTranslationX(-sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(220));
-                  sweep.setAlpha(0.55f);
+                  sweep.setTranslationX(sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(240));
+                  sweep.setAlpha(0.85f);
                   sweep.animate()
-                      .translationX(dp(260))
+                      .translationX(dp(320))
                       .alpha(0f)
-                      .setDuration(520)
+                      .setDuration(460)
                       .setInterpolator(new DecelerateInterpolator())
                       .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
                       .start();
@@ -164,25 +170,35 @@ jobs:
 
               void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
                   v.animate().cancel();
-                  v.setTranslationZ(focus ? dp(20) : 0);
+                  v.setTranslationZ(focus ? dp(28) : 0);
                   v.animate()
                       .scaleX(focus ? scaleTo : 1f)
                       .scaleY(focus ? scaleTo : 1f)
-                      .setDuration(focus ? 240 : 160)
-                      .setInterpolator(focus ? new OvershootInterpolator(1.75f) : new DecelerateInterpolator())
+                      .rotation(focus ? 0.6f : 0f)
+                      .setDuration(focus ? 270 : 170)
+                      .setInterpolator(focus ? new OvershootInterpolator(2.15f) : new DecelerateInterpolator())
                       .start();
 
                   if (art != null) {
                       art.animate().cancel();
                       art.animate()
-                          .translationX(focus ? -dp(3) : 0f)
-                          .translationY(focus ? -dp(2) : 0f)
-                          .setDuration(220)
+                          .scaleX(focus ? 1.07f : 1f)
+                          .scaleY(focus ? 1.07f : 1f)
+                          .translationX(focus ? -dp(5) : 0f)
+                          .translationY(focus ? -dp(4) : 0f)
+                          .setDuration(focus ? 260 : 160)
+                          .setInterpolator(new DecelerateInterpolator())
                           .start();
                   }
 
                   if (focus) {
-                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
+                      if (border != null) {
+                          border.setVisibility(View.VISIBLE);
+                          border.setAlpha(1f);
+                          border.setScaleX(0.94f);
+                          border.setScaleY(0.94f);
+                          border.animate().scaleX(1f).scaleY(1f).setDuration(190).start();
+                      }
                       if (glow != null) { glow.setVisibility(View.VISIBLE); startPulse(glow, border); }
                       playSweep(sweep);
                   } else {
@@ -399,12 +415,12 @@ jobs:
 
                   final View glow = new View(this);
                   GradientDrawable gBg = new GradientDrawable();
-                  gBg.setColor(0x33FFFFFF);
+                  gBg.setColor(0x44FFFFFF);
                   gBg.setCornerRadius(dp(6));
                   glow.setBackground(gBg);
                   glow.setVisibility(View.INVISIBLE);
                   FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(-1, -1);
-                  glp.setMargins(-dp(4), -dp(4), -dp(4), -dp(4));
+                  glp.setMargins(-dp(6), -dp(6), -dp(6), -dp(6));
                   f.addView(glow, glp);
 
                   final ImageView art = new ImageView(this);
@@ -414,9 +430,9 @@ jobs:
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0xAAFFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  f.addView(sweep, new FrameLayout.LayoutParams(dp(90), -1));
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(110), -1));
 
                   final View focusBorder = new View(this);
                   focusBorder.setBackground(borderShape(2, true));
@@ -431,6 +447,12 @@ jobs:
                       bg.setCornerRadius(dp(2));
                       badge.setBackground(bg);
                       badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+                  } else if (customArt != null) {
+                      GradientDrawable bg = new GradientDrawable();
+                      bg.setColor(0xCC0D111A);
+                      bg.setCornerRadius(dp(2));
+                      badge.setBackground(bg);
+                      badge.setPadding(dp(8), dp(2), dp(8), dp(2));
                   }
                   FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
                   bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
@@ -451,7 +473,7 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.08f, art, glow, focusBorder, sweep));
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.13f, art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> show(key));
                   return f;
               }
@@ -475,8 +497,8 @@ jobs:
                   row.addView(t);
 
                   row.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
-                      animateFocus(v, f, 1.1f, ic, null, null, null);
+                      v.setBackground(f ? solidShape(0x55FFFFFF, 0x22FFFFFF, 22, true) : null);
+                      animateFocus(v, f, 1.14f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -490,10 +512,10 @@ jobs:
                   final View glow = new View(this);
                   GradientDrawable gl = new GradientDrawable();
                   gl.setShape(GradientDrawable.OVAL);
-                  gl.setColor(0x33FFFFFF);
+                  gl.setColor(0x44FFFFFF);
                   glow.setBackground(gl);
                   glow.setVisibility(View.INVISIBLE);
-                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(50), dp(50));
+                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(52), dp(52));
                   glp.gravity = Gravity.CENTER;
                   f.addView(glow, glp);
 
@@ -516,10 +538,12 @@ jobs:
                       rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0xAAFFFFFF);
                       if (focus && countryLabel != null) {
                           countryLabel.setText(name);
-                          countryLabel.animate().alpha(0.3f).setDuration(80)
-                              .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
+                          countryLabel.setTranslationY(dp(6));
+                          countryLabel.animate().alpha(0.15f).setDuration(60)
+                              .withEndAction(() -> countryLabel.animate().alpha(1f).translationY(0f).setDuration(200)
+                                  .setInterpolator(new OvershootInterpolator(1.6f)).start()).start();
                       }
-                      animateFocus(v, focus, 1.2f, img, glow, ring, null);
+                      animateFocus(v, focus, 1.26f, img, glow, ring, null);
                   });
                   f.setOnClickListener(v -> show(name));
                   return f;
@@ -532,15 +556,15 @@ jobs:
                   boxTile.setBackground(solidShape(a, b, 3, false));
 
                   final View glow = new View(this);
-                  glow.setBackgroundColor(0x22FFFFFF);
+                  glow.setBackgroundColor(0x33FFFFFF);
                   glow.setVisibility(View.INVISIBLE);
                   boxTile.addView(glow, new FrameLayout.LayoutParams(-1, -1));
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0xAAFFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
+                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(95), -1));
 
                   final View border = new View(this);
                   border.setBackground(borderShape(3, true));
@@ -552,7 +576,7 @@ jobs:
                   t.setGravity(Gravity.CENTER);
                   boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.09f, t, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.13f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -590,11 +614,11 @@ jobs:
                   LinearLayout middle = box(true);
 
                   LinearLayout row1 = box(false);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, sanoDrawable());
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, null);
                   add(row1, onlineTv, 2.35f, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, null), 1f, 4);
                   add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, null), 1f, 4);
-                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, null), 1f, 4);
+                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, sanoDrawable()), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
@@ -649,13 +673,16 @@ jobs:
 
                   setContentView(outer);
 
-                  side.setAlpha(0f); side.setTranslationX(-dp(30));
-                  middle.setAlpha(0f); middle.setScaleX(0.95f); middle.setScaleY(0.95f);
-                  right.setAlpha(0f); right.setTranslationX(dp(30));
+                  side.setAlpha(0f); side.setTranslationX(-dp(55)); side.setScaleY(0.92f);
+                  middle.setAlpha(0f); middle.setScaleX(0.9f); middle.setScaleY(0.9f); middle.setTranslationY(dp(16));
+                  right.setAlpha(0f); right.setTranslationX(dp(55)); right.setScaleY(0.92f);
 
-                  side.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(40).start();
-                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setStartDelay(110).setInterpolator(new DecelerateInterpolator()).start();
-                  right.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(180).start();
+                  side.animate().alpha(1f).translationX(0).scaleY(1f).setDuration(380).setStartDelay(40)
+                      .setInterpolator(new OvershootInterpolator(1.2f)).start();
+                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(440).setStartDelay(110)
+                      .setInterpolator(new OvershootInterpolator(1.1f)).start();
+                  right.animate().alpha(1f).translationX(0).scaleY(1f).setDuration(380).setStartDelay(180)
+                      .setInterpolator(new OvershootInterpolator(1.2f)).start();
 
                   onlineTv.requestFocus();
               }
@@ -709,6 +736,12 @@ jobs:
                           t.setGravity(Gravity.CENTER);
                           t.setSingleLine();
                           c.addView(t);
+                          c.setAlpha(0f);
+                          c.setScaleX(0.86f);
+                          c.setScaleY(0.86f);
+                          c.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                              .setDuration(220).setStartDelay(Math.min(i, 12) * 25L)
+                              .setInterpolator(new DecelerateInterpolator()).start();
                           return c;
                       }
                   });
@@ -728,6 +761,12 @@ jobs:
                   if (cat != null) b.setPositiveButton("+ إضافة تطبيقات", (d, n) -> choose(cat));
                   window = b.show();
                   window.getWindow().setLayout(-1, -1);
+                  View decor = window.getWindow().getDecorView();
+                  decor.setScaleX(0.92f);
+                  decor.setScaleY(0.92f);
+                  decor.setAlpha(0f);
+                  decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240)
+                      .setInterpolator(new OvershootInterpolator(1.15f)).start();
               }
 
               void choose(final String cat) {
