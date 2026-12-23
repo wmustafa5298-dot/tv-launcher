@@ -26,7 +26,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 8; versionName '8.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 9; versionName '9.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -213,6 +213,9 @@ jobs:
                   g.setCornerRadius(dp(24));
                   g.setStroke(dp(1), 0x66FFFFFF);
                   panel.setBackground(g);
+                  panel.setClipToOutline(true);
+                  ((ViewGroup) panel).setClipChildren(true);
+                  panel.setPadding(dp(8), 0, dp(8), 0);
                   LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
                   p.topMargin = dp(4);
                   p.rightMargin = dp(48);
@@ -400,7 +403,7 @@ jobs:
               void highlight(View v, boolean f, int radius) {
                   v.setBackground(f ? shape(0, Color.WHITE, radius + 3) : null);
                   v.setTranslationZ(f ? dp(12) : 0);
-                  v.animate().setStartDelay(0).scaleX(f ? 1.18f : 1f).scaleY(f ? 1.18f : 1f)
+                  v.animate().setStartDelay(0).scaleX(f ? (radius == 36 ? 1.15f : 1.08f) : 1f).scaleY(f ? (radius == 36 ? 1.15f : 1.08f) : 1f)
                       .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).setDuration(300);
               }
 
@@ -427,7 +430,7 @@ jobs:
                       });
                       f.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW,
                           Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(m.title + " trailer")))));
-                      ((LinearLayout.LayoutParams) f.getLayoutParams()).rightMargin = dp(12);
+                      ((LinearLayout.LayoutParams) f.getLayoutParams()).rightMargin = dp(20);
                       r.addView(f);
                   }
               }
