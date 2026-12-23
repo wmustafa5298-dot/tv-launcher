@@ -26,7 +26,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 3; versionName '3.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 5; versionName '5.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -85,6 +85,8 @@ jobs:
               ImageView back;
               SharedPreferences prefs;
               App moving;
+              int section;
+              View hero;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -131,12 +133,31 @@ jobs:
                   page.setOrientation(LinearLayout.VERTICAL);
                   page.setPadding(dp(48), dp(20), 0, dp(30));
                   LinearLayout hero = new LinearLayout(this);
+                  this.hero = hero;
                   hero.setOrientation(LinearLayout.VERTICAL);
                   hero.setGravity(Gravity.BOTTOM);
                   TextClock clock = new TextClock(this);
                   clock.setTextColor(Color.WHITE);
                   clock.setTextSize(16);
-                  hero.addView(clock);
+                  LinearLayout bar = new LinearLayout(this);
+                  bar.setGravity(Gravity.CENTER_VERTICAL);
+                  String[] names = { "الرئيسية", "التطبيقات", "المفضلة" };
+                  for (int n = 0; n < names.length; n++) {
+                      final int id = n;
+                      final TextView tab = text(names[n], 15);
+                      tab.setTag("tab" + n);
+                      tab.setFocusable(true);
+                      tab.setPadding(dp(16), dp(5), dp(16), dp(5));
+                      tab.setOnClickListener(v -> show(id));
+                      tab.setOnFocusChangeListener((v, has) -> {
+                          tab.setBackground(has ? shape(Color.WHITE, 0, 30) : null);
+                          tab.setTextColor(has ? Color.BLACK : Color.WHITE);
+                      });
+                      bar.addView(tab);
+                  }
+                  clock.setPadding(dp(20), 0, 0, 0);
+                  bar.addView(clock);
+                  hero.addView(bar);
                   hero.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
                   title = text("شاشتي", 32);
                   title.setTypeface(Typeface.DEFAULT_BOLD);
@@ -166,7 +187,30 @@ jobs:
                   if (page != null) { load(); build(); }
               }
 
-              @Override public void onBackPressed() { }
+              @Override public void onBackPressed() { if (section != 0) { show(0); focus("tab0"); } }
+
+              void show(int id) {
+                  section = id;
+                  title.setText(id == 0 ? "شاشتي" : id == 1 ? "التطبيقات" : "المفضلة");
+                  about.setText("");
+                  info.setText("");
+                  back.setTag(null);
+                  back.setImageDrawable(null);
+                  hero.getLayoutParams().height = dp(id == 0 ? 230 : 110);
+                  build();
+              }
+
+              void appGrid(boolean onlyFav) {
+                  Set<String> f = favs();
+                  LinearLayout r = null;
+                  int n = 0;
+                  for (App a : apps) {
+                      if (onlyFav && !f.contains(a.pkg)) continue;
+                      if (n++ % 8 == 0) r = row(text("", 4));
+                      r.addView(appTile(a, onlyFav ? "fav" : "app"));
+                  }
+                  if (n == 0) page.addView(text("لا توجد تطبيقات في المفضلة. اضغط OK مطولاً على أي تطبيق لإضافته.", 15));
+              }
 
               void fetch(final String sort, final List<Movie> list) {
                   if (KEY.length() < 20) { about.setText("أضف مفتاح TMDB_KEY لإظهار بوسترات الأفلام"); return; }
@@ -270,7 +314,7 @@ jobs:
                   ImageView img = new ImageView(this);
                   img.setImageDrawable(a.icon.getConstantState() == null ? a.icon : a.icon.getConstantState().newDrawable());
                   img.setPadding(dp(10), dp(10), dp(10), dp(10));
-                  img.setBackground(shape(Color.WHITE, 0, 40));
+                  img.setBackground(shape(0xFF353944, 0, 40));
                   final FrameLayout f = ring(img, 72, 72, 36);
                   f.setTag(group + a.pkg);
                   f.setOnFocusChangeListener((v, has) -> highlight(v, has, 36));
@@ -302,6 +346,7 @@ jobs:
                               build();
                           }
                           if (i == 2) {
+                              if (section == 2) show(1);
                               moving = a;
                               Toast.makeText(this, "حرّك بالسهمين يميناً ويساراً ثم اضغط OK", Toast.LENGTH_LONG).show();
                               focus("app" + a.pkg);
@@ -343,6 +388,11 @@ jobs:
                   View old = page.findFocus();
                   String keep = old != null && old.getTag() != null ? old.getTag().toString() : null;
                   while (page.getChildCount() > 1) page.removeViewAt(1);
+                  if (section != 0) {
+                      appGrid(section == 2);
+                      if (keep != null) focus(keep);
+                      return;
+                  }
                   movies("أفلام أكشن رائجة", popular);
                   Set<String> f = favs();
                   if (!f.isEmpty()) {
@@ -385,7 +435,7 @@ jobs:
                   s.pkg = "settings";
                   s.name = "الإعدادات";
                   s.icon = getDrawable(android.R.drawable.ic_menu_manage);
-                  s.icon.setTint(Color.DKGRAY);
+                  s.icon.setTint(Color.WHITE);
                   s.intent = new Intent(Settings.ACTION_SETTINGS);
                   apps.add(s);
                   final List<String> order = Arrays.asList(prefs.getString("order", "").split(","));
