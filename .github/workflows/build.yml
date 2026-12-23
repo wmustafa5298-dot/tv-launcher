@@ -26,7 +26,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 5; versionName '5.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 6; versionName '6.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -86,6 +86,7 @@ jobs:
               SharedPreferences prefs;
               App moving;
               int section;
+              boolean intro = true;
               View hero;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -102,9 +103,12 @@ jobs:
                   label.setPadding(0, dp(10), 0, 0);
                   page.addView(label);
                   HorizontalScrollView h = new HorizontalScrollView(this);
+                  h.setClipChildren(false);
+                  page.setClipChildren(false);
                   h.setHorizontalScrollBarEnabled(false);
                   LinearLayout r = new LinearLayout(this);
-                  r.setPadding(0, dp(8), dp(40), dp(4));
+                  r.setClipChildren(false);
+                  r.setPadding(dp(10), dp(12), dp(40), dp(12));
                   h.addView(r);
                   page.addView(h);
                   return r;
@@ -191,6 +195,7 @@ jobs:
 
               void show(int id) {
                   section = id;
+                  intro = true;
                   title.setText(id == 0 ? "شاشتي" : id == 1 ? "التطبيقات" : "المفضلة");
                   about.setText("");
                   info.setText("");
@@ -200,14 +205,97 @@ jobs:
                   build();
               }
 
+              void reveal() {
+                  back.animate().cancel();
+                  back.setAlpha(0.2f);
+                  back.setScaleX(1f);
+                  back.setScaleY(1f);
+                  back.animate().alpha(1f).scaleX(1.12f).scaleY(1.12f).setDuration(9000)
+                      .setInterpolator(new android.view.animation.DecelerateInterpolator(3f));
+              }
+
+              void slide(View v, int delay) {
+                  v.animate().cancel();
+                  v.setAlpha(0f);
+                  v.setTranslationX(-dp(60));
+                  v.animate().alpha(1f).translationX(0).setStartDelay(delay).setDuration(400);
+              }
+
+              void enter() {
+                  if (!intro) return;
+                  intro = false;
+                  int line = 0;
+                  for (int i = 1; i < page.getChildCount(); i++) {
+                      if (!(page.getChildAt(i) instanceof HorizontalScrollView)) continue;
+                      ViewGroup items = (ViewGroup) ((ViewGroup) page.getChildAt(i)).getChildAt(0);
+                      for (int j = 0; j < items.getChildCount(); j++) {
+                          View v = items.getChildAt(j);
+                          v.setAlpha(0f);
+                          v.setTranslationY(dp(70));
+                          v.setRotationY(35);
+                          v.animate().alpha(1f).translationY(0).rotationY(0)
+                              .setStartDelay(line * 100 + Math.min(j, 8) * 60).setDuration(450)
+                              .setInterpolator(new android.view.animation.OvershootInterpolator(1.4f));
+                      }
+                      line++;
+                  }
+              }
+
+              int colorOf(Drawable d) {
+                  Bitmap bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
+                  Drawable c = d.getConstantState() == null ? d : d.getConstantState().newDrawable().mutate();
+                  c.setBounds(0, 0, 16, 16);
+                  c.draw(new Canvas(bmp));
+                  float[] hsv = new float[3], best = { 220, 0.15f, 0 };
+                  for (int x = 0; x < 16; x++)
+                      for (int y = 0; y < 16; y++) {
+                          int p = bmp.getPixel(x, y);
+                          Color.colorToHSV(p, hsv);
+                          if (Color.alpha(p) > 200 && hsv[1] * hsv[2] > best[1] * best[2]) best = hsv.clone();
+                      }
+                  best[1] = Math.min(best[1], 0.75f);
+                  best[2] = 0.45f;
+                  return Color.HSVToColor(best);
+              }
+
+              View appCard(final App a, String group) {
+                  LinearLayout card = new LinearLayout(this);
+                  card.setGravity(Gravity.CENTER);
+                  card.setOrientation(LinearLayout.VERTICAL);
+                  int c = colorOf(a.icon);
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] { c, 0xFF1C1E28 });
+                  g.setCornerRadius(dp(14));
+                  card.setBackground(g);
+                  ImageView img = new ImageView(this);
+                  img.setImageDrawable(a.icon.getConstantState() == null ? a.icon : a.icon.getConstantState().newDrawable());
+                  card.addView(img, new LinearLayout.LayoutParams(dp(56), dp(56)));
+                  TextView t = text(a.name, 13);
+                  t.setSingleLine();
+                  t.setGravity(Gravity.CENTER);
+                  t.setPadding(dp(8), dp(6), dp(8), 0);
+                  card.addView(t, new LinearLayout.LayoutParams(-1, -2));
+                  FrameLayout f = new FrameLayout(this);
+                  f.setPadding(dp(3), dp(3), dp(3), dp(3));
+                  f.setFocusable(true);
+                  f.addView(card);
+                  f.setTag(group + a.pkg);
+                  f.setOnFocusChangeListener((v, has) -> highlight(v, has, 14));
+                  f.setOnClickListener(v -> { if (moving != null) stopMove(); else open(a.intent); });
+                  f.setOnLongClickListener(v -> { menu(a); return true; });
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(156), dp(112));
+                  p.rightMargin = dp(16);
+                  f.setLayoutParams(p);
+                  return f;
+              }
+
               void appGrid(boolean onlyFav) {
                   Set<String> f = favs();
                   LinearLayout r = null;
                   int n = 0;
                   for (App a : apps) {
                       if (onlyFav && !f.contains(a.pkg)) continue;
-                      if (n++ % 8 == 0) r = row(text("", 4));
-                      r.addView(appTile(a, onlyFav ? "fav" : "app"));
+                      if (n++ % 5 == 0) r = row(text("", 4));
+                      r.addView(appCard(a, onlyFav ? "fav" : "app"));
                   }
                   if (n == 0) page.addView(text("لا توجد تطبيقات في المفضلة. اضغط OK مطولاً على أي تطبيق لإضافته.", 15));
               }
@@ -245,7 +333,7 @@ jobs:
                   final String url = "https://image.tmdb.org/t/p/" + size + path;
                   v.setTag(url);
                   Bitmap c = cache.get(url);
-                  if (c != null) { v.setImageBitmap(c); return; }
+                  if (c != null) { v.setImageBitmap(c); if (v == back) reveal(); return; }
                   new Thread(() -> {
                       try {
                           InputStream in = new URL(url).openStream();
@@ -253,7 +341,7 @@ jobs:
                           in.close();
                           runOnUiThread(() -> {
                               if (bmp != null) cache.put(url, bmp);
-                              if (url.equals(v.getTag())) v.setImageBitmap(bmp);
+                              if (url.equals(v.getTag())) { v.setImageBitmap(bmp); if (v == back) reveal(); }
                           });
                       } catch (Exception ignored) { }
                   }).start();
@@ -279,7 +367,9 @@ jobs:
 
               void highlight(View v, boolean f, int radius) {
                   v.setBackground(f ? shape(0, Color.WHITE, radius + 3) : null);
-                  v.animate().scaleX(f ? 1.08f : 1f).scaleY(f ? 1.08f : 1f).setDuration(120);
+                  v.setTranslationZ(f ? dp(12) : 0);
+                  v.animate().setStartDelay(0).scaleX(f ? 1.18f : 1f).scaleY(f ? 1.18f : 1f)
+                      .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).setDuration(300);
               }
 
               void movies(String label, List<Movie> list) {
@@ -298,6 +388,9 @@ jobs:
                           title.setText(m.title);
                           about.setText(m.about);
                           info.setText(m.info);
+                          slide(title, 0);
+                          slide(about, 60);
+                          slide(info, 120);
                           image(m.back, "w1280", back);
                       });
                       f.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW,
@@ -390,6 +483,7 @@ jobs:
                   while (page.getChildCount() > 1) page.removeViewAt(1);
                   if (section != 0) {
                       appGrid(section == 2);
+                      enter();
                       if (keep != null) focus(keep);
                       return;
                   }
@@ -403,6 +497,7 @@ jobs:
                   for (App a : apps) r.addView(appTile(a, "app"));
                   movies("الأعلى تقييماً", top);
                   if (!popular.isEmpty()) page.addView(text("This product uses the TMDB API but is not endorsed or certified by TMDB.", 9));
+                  enter();
                   if (keep != null) focus(keep);
                   else if (!apps.isEmpty()) focus("app" + apps.get(0).pkg);
               }
