@@ -25,6 +25,15 @@ jobs:
           elif [ -f assets/sano.webp ]; then
             cp assets/sano.webp app/src/main/res/drawable/sano.webp
             SANO_RES="sano"
+          else
+            for f in assets/sano*; do
+              if [ -f "$f" ]; then
+                ext="${f##*.}"
+                cp "$f" "app/src/main/res/drawable/sano.${ext}"
+                SANO_RES="sano"
+                break
+              fi
+            done
           fi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -36,7 +45,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 16; versionName '16.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 17; versionName '17.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -52,7 +61,7 @@ jobs:
                   android:screenOrientation="landscape"
                   android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
                 <intent-filter>
-                  <action android:name="android.intent.action.MAIN"/>
+                  <action android:name="android:intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                   <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
                 </intent-filter>
@@ -447,6 +456,12 @@ jobs:
                       bg.setCornerRadius(dp(2));
                       badge.setBackground(bg);
                       badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+                  } else if (customArt != null) {
+                      GradientDrawable bg = new GradientDrawable();
+                      bg.setColor(0xCC0D111A);
+                      bg.setCornerRadius(dp(2));
+                      badge.setBackground(bg);
+                      badge.setPadding(dp(8), dp(2), dp(8), dp(2));
                   }
                   FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
                   bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
@@ -606,11 +621,11 @@ jobs:
                   LinearLayout middle = box(true);
 
                   LinearLayout row1 = box(false);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, sanoDrawable());
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, null);
                   add(row1, onlineTv, 2.35f, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, null), 1f, 4);
                   add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, null), 1f, 4);
-                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, null), 1f, 4);
+                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, sanoDrawable()), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
@@ -621,10 +636,10 @@ jobs:
                   add(middle, row2, 1.25f, 2);
 
                   LinearLayout row3 = box(false);
-                  add(row3, bottomTile("H265", 0xFF0099EE, 0xFF0077CC, Color.WHITE, false, () -> show("فيديو")), 1f, 4);
+                  add(row3, bottomTile("Instagram", 0xFFD81B60, 0xFF8E24AA, Color.WHITE, false, () -> launchApp("instagram", "https://www.instagram.com")), 1f, 4);
                   add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
                   add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> store()), 1f, 4);
-                  add(row3, bottomTile("RADIO", 0xFF1C6F94, 0xFF0D3A58, Color.WHITE, false, () -> show("راديو")), 1f, 4);
+                  add(row3, bottomTile("Netflix", 0xFFB71C1C, 0xFF2B0606, Color.WHITE, false, () -> launchApp("netflix", "https://www.netflix.com")), 1f, 4);
                   add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
                   add(middle, row3, 0.9f, 2);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
@@ -687,6 +702,17 @@ jobs:
               void open(Intent i) {
                   try { startActivity(i); }
                   catch (Exception e) { Toast.makeText(this, "تعذر الفتح", Toast.LENGTH_SHORT).show(); }
+              }
+
+              void launchApp(String keyword, String fallbackUrl) {
+                  for (App a : apps) {
+                      if ((a.pkg != null && a.pkg.toLowerCase(Locale.ROOT).contains(keyword))
+                          || (a.name != null && a.name.toLowerCase(Locale.ROOT).contains(keyword))) {
+                          open(a.intent);
+                          return;
+                      }
+                  }
+                  open(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
               }
 
               void store() { open(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=tv"))); }
