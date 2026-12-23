@@ -734,7 +734,7 @@ jobs:
 
                   final int cols = 5;
                   final int rows = 3;
-                  final int pageSize = cols * rows; // 15 أيقونة بالصفحة
+                  final int pageSize = cols * rows;
                   final int totalPages = Math.max(1, (int) Math.ceil(list.size() / (double) pageSize));
                   final int[] page = { 0 };
 
@@ -809,12 +809,20 @@ jobs:
                   final LinearLayout gridBox = box(true);
                   shell.addView(gridBox, new LinearLayout.LayoutParams(-1, -2));
 
+                  final View[] firstCellRef = new View[1];
+                  final Runnable[] goPage = new Runnable[1];
                   final Runnable[] renderPage = new Runnable[1];
+
                   renderPage[0] = () -> {
                       gridBox.removeAllViews();
+                      firstCellRef[0] = null;
                       int start = page[0] * pageSize;
                       pageInfo.setText((page[0] + 1) + " / " + totalPages + "  •  " + list.size());
 
+                      prevBtn.setAlpha(page[0] > 0 ? 1f : 0.4f);
+                      nextBtn.setAlpha(page[0] < totalPages - 1 ? 1f : 0.4f);
+
+                      View[][] cells = new View[rows][cols];
                       for (int r = 0; r < rows; r++) {
                           LinearLayout row = box(false);
                           for (int c = 0; c < cols; c++) {
@@ -858,6 +866,9 @@ jobs:
                                           }).show();
                                       return true;
                                   });
+
+                                  cells[r][c] = cell;
+                                  if (firstCellRef[0] == null) firstCellRef[0] = cell;
                                   add(row, cell, 1f, 6);
                               } else {
                                   View spacer = new View(MainActivity.this);
@@ -869,20 +880,71 @@ jobs:
                           rowLp.bottomMargin = dp(4);
                           gridBox.addView(row, rowLp);
                       }
+
+                      for (int r = 0; r < rows; r++) {
+                          for (int c = 0; c < cols; c++) {
+                              View cur = cells[r][c];
+                              if (cur != null) cur.setId(View.generateViewId());
+                          }
+                      }
+                      for (int r = 0; r < rows; r++) {
+                          for (int c = 0; c < cols; c++) {
+                              View cur = cells[r][c];
+                              if (cur == null) continue;
+                              if (c > 0 && cells[r][c - 1] != null) cur.setNextFocusLeftId(cells[r][c - 1].getId());
+                              else cur.setNextFocusLeftId(prevBtn.getId());
+
+                              if (c < cols - 1 && cells[r][c + 1] != null) cur.setNextFocusRightId(cells[r][c + 1].getId());
+                              else cur.setNextFocusRightId(nextBtn.getId());
+
+                              if (r > 0 && cells[r - 1][c] != null) cur.setNextFocusUpId(cells[r - 1][c].getId());
+                              else cur.setNextFocusUpId(nextBtn.getId());
+
+                              if (r < rows - 1 && cells[r + 1][c] != null) cur.setNextFocusDownId(cells[r + 1][c].getId());
+                              else cur.setNextFocusDownId(nextBtn.getId());
+                          }
+                      }
+                  };
+
+                  prevBtn.setId(View.generateViewId());
+                  nextBtn.setId(View.generateViewId());
+
+                  goPage[0] = () -> {
+                      renderPage[0].run();
+                      gridBox.post(() -> {
+                          if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
+                      });
                   };
 
                   prevBtn.setOnClickListener(v -> {
-                      if (page[0] > 0) { page[0]--; renderPage[0].run(); }
+                      if (page[0] > 0) { page[0]--; goPage[0].run(); }
                   });
                   nextBtn.setOnClickListener(v -> {
-                      if (page[0] < totalPages - 1) { page[0]++; renderPage[0].run(); }
+                      if (page[0] < totalPages - 1) { page[0]++; goPage[0].run(); }
                   });
 
                   renderPage[0].run();
 
                   window = new AlertDialog.Builder(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
                       .setView(rootOverlay)
+                      .setCancelable(true)
                       .create();
+                  window.setOnKeyListener((dialog, keyCode, event) -> {
+                      if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                      if (keyCode == KeyEvent.KEYCODE_BACK) {
+                          close();
+                          return true;
+                      }
+                      if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_CHANNEL_UP) {
+                          if (page[0] < totalPages - 1) { page[0]++; goPage[0].run(); }
+                          return true;
+                      }
+                      if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
+                          if (page[0] > 0) { page[0]--; goPage[0].run(); }
+                          return true;
+                      }
+                      return false;
+                  });
                   window.show();
                   if (window.getWindow() != null) {
                       window.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -896,6 +958,9 @@ jobs:
                       decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200)
                           .setInterpolator(new DecelerateInterpolator()).start();
                   }
+                  gridBox.post(() -> {
+                      if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
+                  });
               }
 
               void choose(final String cat) {
