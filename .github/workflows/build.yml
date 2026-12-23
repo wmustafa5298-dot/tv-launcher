@@ -1,0 +1,164 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Create project
+        run: |
+          mkdir -p app/src/main/java/com/shashti/tv
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+              namespace 'com.shashti.tv'
+              compileSdk 35
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 1; versionName '1.0' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-feature android:name="android.software.leanback" android:required="false"/>
+            <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+            <queries>
+              <intent><action android:name="android.intent.action.MAIN"/></intent>
+            </queries>
+            <application android:label="شاشتي" android:icon="@android:drawable/sym_def_app_icon">
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                  <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+                </intent-filter>
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.HOME"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/shashti/tv/MainActivity.java <<'EOF'
+          package com.shashti.tv;
+
+          import android.app.Activity;
+          import android.content.*;
+          import android.content.pm.*;
+          import android.graphics.Color;
+          import android.graphics.drawable.*;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.*;
+          import android.widget.*;
+          import java.util.*;
+
+          public class MainActivity extends Activity {
+              static class App { String name; Drawable icon; Intent intent; }
+              final List<App> apps = new ArrayList<>();
+              GridView grid;
+
+              int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(dp(40), dp(24), dp(40), dp(24));
+                  root.setBackgroundColor(Color.rgb(16, 19, 24));
+                  TextClock clock = new TextClock(this);
+                  clock.setTextSize(28);
+                  clock.setPadding(0, 0, 0, dp(20));
+                  root.addView(clock);
+                  grid = new GridView(this);
+                  grid.setNumColumns(GridView.AUTO_FIT);
+                  grid.setColumnWidth(dp(150));
+                  grid.setVerticalSpacing(dp(16));
+                  grid.setHorizontalSpacing(dp(16));
+                  GradientDrawable focus = new GradientDrawable();
+                  focus.setColor(Color.argb(60, 255, 255, 255));
+                  focus.setStroke(dp(3), Color.WHITE);
+                  focus.setCornerRadius(dp(14));
+                  grid.setSelector(focus);
+                  grid.setDrawSelectorOnTop(true);
+                  grid.setOnItemClickListener((p, v, i, id) -> {
+                      try { startActivity(apps.get(i).intent); }
+                      catch (Exception e) { Toast.makeText(this, "تعذر الفتح", Toast.LENGTH_SHORT).show(); }
+                  });
+                  root.addView(grid, new LinearLayout.LayoutParams(-1, -1));
+                  setContentView(root);
+              }
+
+              @Override protected void onResume() {
+                  super.onResume();
+                  load();
+                  grid.requestFocus();
+              }
+
+              @Override public void onBackPressed() { }
+
+              void load() {
+                  PackageManager pm = getPackageManager();
+                  apps.clear();
+                  Set<String> seen = new HashSet<>();
+                  seen.add(getPackageName());
+                  String[] cats = { Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER };
+                  for (String cat : cats) {
+                      Intent q = new Intent(Intent.ACTION_MAIN).addCategory(cat);
+                      for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
+                          if (!seen.add(r.activityInfo.packageName)) continue;
+                          App a = new App();
+                          a.name = r.loadLabel(pm).toString();
+                          a.icon = r.activityInfo.loadBanner(pm);
+                          if (a.icon == null) a.icon = r.loadIcon(pm);
+                          a.intent = new Intent(q).setClassName(r.activityInfo.packageName, r.activityInfo.name)
+                              .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          if (r.activityInfo.packageName.equals("com.android.vending")) apps.add(0, a);
+                          else apps.add(a);
+                      }
+                  }
+                  App s = new App();
+                  s.name = "الإعدادات";
+                  s.icon = getDrawable(android.R.drawable.ic_menu_preferences);
+                  s.intent = new Intent(Settings.ACTION_SETTINGS);
+                  apps.add(s);
+                  grid.setAdapter(new BaseAdapter() {
+                      public int getCount() { return apps.size(); }
+                      public Object getItem(int i) { return apps.get(i); }
+                      public long getItemId(int i) { return i; }
+                      public View getView(int i, View old, ViewGroup parent) {
+                          LinearLayout box = new LinearLayout(MainActivity.this);
+                          box.setOrientation(LinearLayout.VERTICAL);
+                          box.setGravity(Gravity.CENTER);
+                          box.setPadding(dp(10), dp(10), dp(10), dp(10));
+                          ImageView img = new ImageView(MainActivity.this);
+                          img.setImageDrawable(apps.get(i).icon);
+                          box.addView(img, new LinearLayout.LayoutParams(-1, dp(70)));
+                          TextView t = new TextView(MainActivity.this);
+                          t.setText(apps.get(i).name);
+                          t.setGravity(Gravity.CENTER);
+                          t.setSingleLine();
+                          box.addView(t);
+                          return box;
+                      }
+                  });
+              }
+          }
+          EOF
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shashti-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
