@@ -119,13 +119,15 @@ jobs:
                   t.setFocusable(true);
                   t.setClickable(true);
                   t.setTag("tab" + id);
-                  t.setPadding(dp(10), dp(8), dp(10), dp(8));
+                  t.setPadding(dp(12), dp(8), dp(12), dp(8));
+                  t.setBackground(shape(0x334A5568, 0x55FFFFFF, 16));
                   t.setTextColor(0xFFE6E6E6);
                   t.setOnClickListener(v -> show(id));
                   t.setOnFocusChangeListener((v, has) -> {
                       v.setScaleX(has ? 1.06f : 1f);
                       v.setScaleY(has ? 1.06f : 1f);
                       t.setTextColor(has ? Color.WHITE : 0xFFE6E6E6);
+                      t.setBackground(has ? shape(0x665B7696, Color.WHITE, 16) : shape(0x334A5568, 0x55FFFFFF, 16));
                   });
                   return t;
               }
@@ -152,20 +154,23 @@ jobs:
 
                   page = new LinearLayout(this);
                   page.setOrientation(LinearLayout.VERTICAL);
-                  page.setPadding(dp(16), dp(4), 0, dp(26));
+                  page.setPadding(dp(22), dp(8), dp(22), dp(26));
                   LinearLayout hero = new LinearLayout(this);
                   this.hero = hero;
                   hero.setOrientation(LinearLayout.VERTICAL);
                   hero.setGravity(Gravity.BOTTOM);
                   LinearLayout bar = new LinearLayout(this);
                   bar.setGravity(Gravity.CENTER_VERTICAL);
-                  bar.setPadding(dp(2), 0, dp(12), 0);
+                  bar.setPadding(dp(6), dp(4), dp(6), dp(4));
+                  bar.setBackground(shape(0x55333B4A, 0x66FFFFFF, 22));
                   TextView homeTab = navTab("الرئيسية", 0);
                   TextView appsTab = navTab("التطبيقات", 1);
                   TextView favTab = navTab("المفضلة", 2);
+                  TextView dvbsTab = navTab("DVBS2", 3);
                   bar.addView(homeTab);
                   bar.addView(appsTab);
                   bar.addView(favTab);
+                  bar.addView(dvbsTab);
                   View spacer = new View(this);
                   bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
                   TextView brand = text("Google TV", 16);
@@ -209,7 +214,7 @@ jobs:
               void show(int id) {
                   section = id;
                   intro = true;
-                  title.setText(id == 0 ? "شاشتي" : id == 1 ? "التطبيقات" : "المفضلة");
+                  title.setText(id == 0 ? "شاشتي" : id == 1 ? "التطبيقات" : id == 2 ? "المفضلة" : "DVBS2");
                   about.setText("");
                   info.setText("");
                   back.setTag(null);
@@ -523,8 +528,13 @@ jobs:
                   String keep = old != null && old.getTag() != null ? old.getTag().toString() : null;
                   while (page.getChildCount() > 1) page.removeViewAt(1);
                   if (section != 0) {
-                      page.addView(text(section == 1 ? "التطبيقات" : "المفضلة", 20));
-                      appGrid(section == 2);
+                      page.addView(text(section == 1 ? "التطبيقات" : section == 2 ? "المفضلة" : "DVBS2", 20));
+                      if (section == 1 || section == 2) appGrid(section == 2);
+                      else {
+                          TextView dvbsInfo = text("قسم DVBS2", 16);
+                          dvbsInfo.setTextColor(0xFFCCCCCC);
+                          page.addView(dvbsInfo);
+                      }
                       enter();
                       if (keep != null) focus(keep);
                       return;
