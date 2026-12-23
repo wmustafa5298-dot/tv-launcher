@@ -108,7 +108,7 @@ jobs:
                   h.setHorizontalScrollBarEnabled(false);
                   LinearLayout r = new LinearLayout(this);
                   r.setClipChildren(false);
-                  r.setPadding(dp(10), dp(12), dp(40), dp(12));
+                  r.setPadding(dp(4), dp(6), dp(40), dp(10));
                   h.addView(r);
                   page.addView(h);
                   return r;
@@ -136,32 +136,13 @@ jobs:
 
                   page = new LinearLayout(this);
                   page.setOrientation(LinearLayout.VERTICAL);
-                  page.setPadding(dp(72), dp(8), 0, dp(30));
+                  page.setPadding(dp(28), dp(4), 0, dp(30));
                   LinearLayout hero = new LinearLayout(this);
                   this.hero = hero;
                   hero.setOrientation(LinearLayout.VERTICAL);
                   hero.setGravity(Gravity.BOTTOM);
-                  TextClock clock = new TextClock(this);
-                  clock.setTextColor(Color.WHITE);
-                  clock.setTextSize(16);
                   LinearLayout bar = new LinearLayout(this);
                   bar.setGravity(Gravity.CENTER_VERTICAL);
-                  String[] names = { "الرئيسية", "التطبيقات", "المفضلة" };
-                  for (int n = 0; n < names.length; n++) {
-                      final int id = n;
-                      final TextView tab = text(names[n], 15);
-                      tab.setTag("tab" + n);
-                      tab.setFocusable(true);
-                      tab.setPadding(dp(16), dp(5), dp(16), dp(5));
-                      tab.setOnClickListener(v -> show(id));
-                      tab.setOnFocusChangeListener((v, has) -> {
-                          tab.setBackground(has ? shape(Color.WHITE, 0, 30) : null);
-                          tab.setTextColor(has ? Color.BLACK : Color.WHITE);
-                      });
-                      bar.addView(tab);
-                  }
-                  clock.setPadding(dp(20), 0, 0, 0);
-                  bar.addView(clock);
                   View spacer = new View(this);
                   bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
                   TextView brand = text("Google TV", 16);
@@ -178,10 +159,10 @@ jobs:
                   about.setMaxLines(2);
                   about.setTextColor(0xFFCCCCCC);
                   info = text("", 13);
-                  hero.addView(title);
-                  hero.addView(about);
-                  hero.addView(info);
-                  page.addView(hero, new LinearLayout.LayoutParams(dp(440), dp(88)));
+                  title.setVisibility(View.GONE);
+                  about.setVisibility(View.GONE);
+                  info.setVisibility(View.GONE);
+                  page.addView(hero, new LinearLayout.LayoutParams(-1, dp(42)));
 
                   ScrollView scroll = new ScrollView(this);
                   scroll.setVerticalScrollBarEnabled(false);
@@ -392,7 +373,8 @@ jobs:
               }
 
               void highlight(View v, boolean f, int radius) {
-                  v.setBackground(f ? shape(0, Color.WHITE, radius + 3) : null);
+                  v.setBackground(f ? shape(0, Color.WHITE, radius + 3)
+                      : (radius == 36 ? shape(Color.WHITE, 0, 39) : null));
                   v.setTranslationZ(f ? dp(12) : 0);
                   v.animate().setStartDelay(0).scaleX(f ? (radius == 36 ? 1.15f : 1.08f) : 1f).scaleY(f ? (radius == 36 ? 1.15f : 1.08f) : 1f)
                       .setInterpolator(new android.view.animation.OvershootInterpolator(3f)).setDuration(300);
@@ -432,13 +414,16 @@ jobs:
                   box.setGravity(Gravity.CENTER_HORIZONTAL);
                   box.setClipChildren(false);
                   box.setClipToPadding(false);
-                  box.setPadding(dp(5), dp(10), dp(5), 0);
+                  box.setPadding(dp(5), dp(4), dp(5), 0);
                   ImageView img = new ImageView(this);
                   img.setImageDrawable(a.icon.getConstantState() == null ? a.icon : a.icon.getConstantState().newDrawable());
                   img.setPadding(0, 0, 0, 0);
                   img.setScaleType(ImageView.ScaleType.FIT_CENTER);
                   img.setBackgroundColor(Color.TRANSPARENT);
                   final FrameLayout f = ring(img, 78, 78, 39);
+                  f.setBackground(shape(Color.WHITE, 0, 39));
+                  f.removeView(img);
+                  f.addView(img, new FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER));
                   f.setTag(group + a.pkg);
                   f.setOnFocusChangeListener((v, has) -> highlight(v, has, 36));
                   f.setOnClickListener(v -> { if (moving != null) stopMove(); else open(a.intent); });
