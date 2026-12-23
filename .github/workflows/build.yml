@@ -45,7 +45,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 17; versionName '17.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 18; versionName '18.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -61,7 +61,7 @@ jobs:
                   android:screenOrientation="landscape"
                   android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
                 <intent-filter>
-                  <action android:name="android:intent.action.MAIN"/>
+                  <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.LAUNCHER"/>
                   <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
                 </intent-filter>
@@ -127,7 +127,7 @@ jobs:
               GradientDrawable glassTile(boolean focused) {
                   GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                       focused ? new int[] { 0x77FFFFFF, 0x3364B5F6 } : new int[] { 0x38FFFFFF, 0x1A182238 });
-                  g.setCornerRadius(dp(16));
+                  g.setCornerRadius(dp(14));
                   g.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x55FFFFFF);
                   return g;
               }
@@ -726,6 +726,22 @@ jobs:
               void save(String cat, Set<String> s) { prefs.edit().putStringSet("cat_" + cat, s).apply(); }
               void close() { if (window != null) window.dismiss(); }
 
+              View glassActionCard(String label, int colorA, int colorB, Runnable run) {
+                  FrameLayout f = new FrameLayout(this);
+                  f.setFocusable(true);
+                  f.setBackground(solidShape(colorA, colorB, 14, false));
+                  f.setForeground(borderShape(14, false));
+                  TextView t = text(label, 14, Color.WHITE, true);
+                  t.setGravity(Gravity.CENTER);
+                  f.addView(t, new FrameLayout.LayoutParams(-1, -1));
+                  f.setOnFocusChangeListener((v, focus) -> {
+                      v.setBackground(solidShape(colorA, colorB, 14, focus));
+                      animateFocus(v, focus, 1.07f, t, null, null, null);
+                  });
+                  f.setOnClickListener(v -> run.run());
+                  return f;
+              }
+
               void show(final String cat) {
                   close();
                   final List<App> list = new ArrayList<>();
@@ -733,63 +749,84 @@ jobs:
                   for (App a : apps) if (s == null || s.contains(a.pkg)) list.add(a);
 
                   LinearLayout shell = box(true);
-                  shell.setPadding(dp(22), dp(20), dp(22), dp(20));
+                  shell.setPadding(dp(18), dp(14), dp(18), dp(14));
                   shell.setBackground(glassPanel(24, 0x66FFFFFF, 1));
 
-                  LinearLayout header = box(false);
-                  header.setGravity(Gravity.CENTER_VERTICAL);
-                  header.setPadding(dp(14), dp(10), dp(14), dp(10));
-                  header.setBackground(glassPanel(16, 0x44FFFFFF, 1));
-
-                  String titleText = cat == null ? "OTHER  •  كل التطبيقات" : cat;
-                  TextView title = text(titleText, 18, Color.WHITE, true);
-                  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-
+                  // شريط علوي زجاجي
+                  LinearLayout topBar = box(false);
+                  topBar.setGravity(Gravity.CENTER_VERTICAL);
+                  topBar.setPadding(dp(14), dp(8), dp(14), dp(8));
+                  topBar.setBackground(glassPanel(16, 0x44FFFFFF, 1));
+                  TextView topTitle = text(cat == null ? "OTHER  •  الواجهة الرئيسية والتطبيقات" : cat, 16, Color.WHITE, true);
+                  topBar.addView(topTitle, new LinearLayout.LayoutParams(0, -2, 1f));
                   TextView count = text(list.size() + " تطبيق", 12, 0xFFDDE8FF, false);
                   count.setPadding(dp(10), dp(4), dp(10), dp(4));
                   count.setBackground(glassTile(false));
-                  header.addView(count);
+                  topBar.addView(count);
+                  shell.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-                  if (cat != null) {
-                      Button addBtn = new Button(this);
-                      addBtn.setText("+ إضافة تطبيقات");
-                      addBtn.setTextColor(Color.WHITE);
-                      addBtn.setTextSize(12);
-                      addBtn.setAllCaps(false);
-                      addBtn.setBackground(glassTile(false));
-                      addBtn.setOnFocusChangeListener((v, f) -> {
-                          v.setBackground(glassTile(f));
-                          v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(150).start();
-                      });
-                      addBtn.setOnClickListener(v -> choose(cat));
-                      LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(38));
-                      ap.setMargins(dp(10), 0, 0, 0);
-                      header.addView(addBtn, ap);
-                  }
+                  // محتوى مقسّم لقسمين مثل الصورة: القسم الرئيسي + قسم التطبيقات
+                  LinearLayout body = box(false);
+                  LinearLayout.LayoutParams bodyLp = new LinearLayout.LayoutParams(-1, 0, 1f);
+                  bodyLp.topMargin = dp(10);
+                  bodyLp.bottomMargin = dp(10);
+                  shell.addView(body, bodyLp);
 
-                  Button backBtn = new Button(this);
-                  backBtn.setText("رجوع");
-                  backBtn.setTextColor(Color.WHITE);
-                  backBtn.setTextSize(12);
-                  backBtn.setAllCaps(false);
-                  backBtn.setBackground(glassTile(false));
-                  backBtn.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(glassTile(f));
-                      v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(150).start();
-                  });
-                  backBtn.setOnClickListener(v -> close());
-                  LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(38));
-                  bp.setMargins(dp(8), 0, 0, 0);
-                  header.addView(backBtn, bp);
+                  // القسم الأول: القائمة الجانبية + البطاقات الرئيسية
+                  LinearLayout mainPane = box(true);
+                  mainPane.setPadding(dp(10), dp(10), dp(10), dp(10));
+                  mainPane.setBackground(glassPanel(18, 0x44FFFFFF, 1));
 
-                  shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+                  LinearLayout mainRow = box(false);
+                  LinearLayout leftMenu = box(true);
+                  View[] menuBtns = new View[] {
+                      glassActionCard("Installation", 0xFF1E88E5, 0xFF0D47A1, () -> store()),
+                      glassActionCard("Channel", 0xFF00897B, 0xFF004D40, () -> show("البث المباشر")),
+                      glassActionCard("DVB Setting", 0xFFFB8C00, 0xFFE65100, () -> open(new Intent(Settings.ACTION_SETTINGS))),
+                      glassActionCard("Other", 0xFF5E35B1, 0xFF311B92, () -> show(null))
+                  };
+                  for (View mb : menuBtns) add(leftMenu, mb, 1f, 4);
+                  mainRow.addView(leftMenu, new LinearLayout.LayoutParams(dp(125), -1));
+
+                  LinearLayout tilesCol = box(true);
+                  LinearLayout topTiles = box(false);
+                  add(topTiles, glassActionCard("NETFLIX", 0xFFB71C1C, 0xFF3B0808, () -> launchApp("netflix", "https://www.netflix.com")), 1.4f, 4);
+                  add(topTiles, glassActionCard("YouTube", 0xFFD32F2F, 0xFF4A0E0E, () -> youtube()), 1f, 4);
+                  add(tilesCol, topTiles, 1.35f, 2);
+
+                  LinearLayout botTiles = box(false);
+                  add(botTiles, glassActionCard("Google Play", 0xFFF5F5F5, 0xFFCFD8DC, () -> store()), 1f, 4);
+                  add(botTiles, glassActionCard("Filemanager", 0xFF039BE5, 0xFF01579B, () -> open(new Intent(Intent.ACTION_GET_CONTENT))), 1f, 4);
+                  add(botTiles, glassActionCard("KODI", 0xFF17B2E8, 0xFF0A3A52, () -> launchApp("kodi", "https://kodi.tv")), 1f, 4);
+                  add(tilesCol, botTiles, 1f, 2);
+                  mainRow.addView(tilesCol, new LinearLayout.LayoutParams(0, -1, 1f));
+                  mainPane.addView(mainRow, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  // شريط سفلي Home / Apps / Settings
+                  LinearLayout dock = box(false);
+                  dock.setGravity(Gravity.CENTER);
+                  dock.setPadding(0, dp(8), 0, 0);
+                  add(dock, glassActionCard("Home", 0x33FFFFFF, 0x1AFFFFFF, () -> close()), 1f, 4);
+                  if (cat != null) add(dock, glassActionCard("+ إضافة", 0x444FC3F7, 0x220288D1, () -> choose(cat)), 1f, 4);
+                  add(dock, glassActionCard("Settings", 0x33FFFFFF, 0x1AFFFFFF, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 4);
+                  mainPane.addView(dock, new LinearLayout.LayoutParams(-1, dp(48)));
+
+                  LinearLayout.LayoutParams mainPaneLp = new LinearLayout.LayoutParams(0, -1, 1.15f);
+                  mainPaneLp.rightMargin = dp(10);
+                  body.addView(mainPane, mainPaneLp);
+
+                  // القسم الثاني: شبكة التطبيقات
+                  LinearLayout appsPane = box(true);
+                  appsPane.setPadding(dp(10), dp(10), dp(10), dp(10));
+                  appsPane.setBackground(glassPanel(18, 0x44FFFFFF, 1));
+                  TextView appsLbl = text("التطبيقات", 14, Color.WHITE, true);
+                  appsLbl.setPadding(dp(4), 0, 0, dp(8));
+                  appsPane.addView(appsLbl);
 
                   GridView grid = new GridView(this);
-                  grid.setNumColumns(5);
-                  grid.setHorizontalSpacing(dp(12));
-                  grid.setVerticalSpacing(dp(12));
-                  grid.setPadding(dp(4), dp(14), dp(4), dp(4));
-                  grid.setClipToPadding(false);
+                  grid.setNumColumns(3);
+                  grid.setHorizontalSpacing(dp(10));
+                  grid.setVerticalSpacing(dp(10));
                   grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
                   grid.setAdapter(new BaseAdapter() {
                       public int getCount() { return list.size(); }
@@ -798,16 +835,16 @@ jobs:
                       public View getView(int i, View old, ViewGroup parent) {
                           LinearLayout c = box(true);
                           c.setGravity(Gravity.CENTER);
-                          c.setPadding(dp(10), dp(12), dp(10), dp(12));
+                          c.setPadding(dp(8), dp(10), dp(8), dp(10));
                           c.setBackground(glassTile(false));
                           ImageView img = new ImageView(MainActivity.this);
                           img.setImageDrawable(list.get(i).icon);
                           img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                          c.addView(img, new LinearLayout.LayoutParams(-1, dp(58)));
-                          TextView t = text(list.get(i).name, 12, Color.WHITE, true);
+                          c.addView(img, new LinearLayout.LayoutParams(-1, dp(48)));
+                          TextView t = text(list.get(i).name, 11, Color.WHITE, true);
                           t.setGravity(Gravity.CENTER);
                           t.setSingleLine();
-                          t.setPadding(0, dp(6), 0, 0);
+                          t.setPadding(0, dp(4), 0, 0);
                           c.addView(t);
                           return c;
                       }
@@ -832,7 +869,17 @@ jobs:
                           }).show();
                       return true;
                   });
-                  shell.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  appsPane.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  body.addView(appsPane, new LinearLayout.LayoutParams(0, -1, 1f));
+
+                  Button backBtn = new Button(this);
+                  backBtn.setText("رجوع إلى الشاشة الرئيسية");
+                  backBtn.setTextColor(Color.WHITE);
+                  backBtn.setTextSize(12);
+                  backBtn.setAllCaps(false);
+                  backBtn.setBackground(glassTile(true));
+                  backBtn.setOnClickListener(v -> close());
+                  shell.addView(backBtn, new LinearLayout.LayoutParams(-1, dp(40)));
 
                   window = new AlertDialog.Builder(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
                       .setView(shell)
@@ -869,7 +916,6 @@ jobs:
                   PackageManager pm = getPackageManager();
                   apps.clear();
                   Set<String> seen = new HashSet<>();
-                  seen.add(getPackageName());
                   for (String c : new String[] { Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER }) {
                       Intent q = new Intent(Intent.ACTION_MAIN).addCategory(c);
                       for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
