@@ -151,7 +151,8 @@ jobs:
                   FrameLayout frame = new FrameLayout(this);
                   frame.setFocusable(true);
                   frame.setClickable(true);
-                  frame.setBackground(gradient(0xFF20345B, 0xFF091329, 8, false));
+                  frame.setBackground(gradient(0xFF20345B, 0xFF091329, 7, false));
+                  frame.setClipToOutline(true);
                   ImageView image = new ImageView(this);
                   int res = getResources().getIdentifier("poster" + kind, "drawable", getPackageName());
                   if (res != 0) image.setImageResource(res);
@@ -167,11 +168,50 @@ jobs:
                   return frame;
               }
 
-              void sideItem(LinearLayout side, String name, int color, Runnable action) {
-                  TextView t = button(name, color, color, 13, action);
-                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(43));
-                  p.setMargins(0, dp(7), dp(8), dp(7));
-                  side.addView(t, p);
+              void sideItem(LinearLayout side, String name, int color, String symbol, Runnable action) {
+                  LinearLayout item = row();
+                  item.setGravity(Gravity.CENTER_VERTICAL);
+                  item.setFocusable(true);
+                  item.setClickable(true);
+                  GradientDrawable circle = new GradientDrawable();
+                  circle.setShape(GradientDrawable.OVAL);
+                  circle.setColor(color);
+                  TextView icon = label(symbol, 17);
+                  icon.setBackground(circle);
+                  item.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                  TextView title = label(name, 12);
+                  title.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                  title.setPadding(dp(8), 0, 0, 0);
+                  title.setTextColor(0xFFD4D9F0);
+                  item.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+                  item.setOnClickListener(v -> action.run());
+                  item.setOnFocusChangeListener((v, focused) -> {
+                      v.setBackground(gradient(0x443B65A8, 0x22243D78, 9, focused));
+                      v.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f).setDuration(120);
+                  });
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(48));
+                  p.setMargins(0, dp(4), dp(5), dp(4));
+                  side.addView(item, p);
+              }
+
+              TextView bottomTile(String icon, String title, int c1, int c2, Runnable action) {
+                  LinearLayout box = column();
+                  box.setGravity(Gravity.CENTER);
+                  box.setBackground(gradient(c1, c2, 9, false));
+                  TextView glyph = label(icon, 22);
+                  glyph.setTextColor(Color.WHITE);
+                  box.addView(glyph, new LinearLayout.LayoutParams(-1, dp(30)));
+                  TextView caption = label(title, 13);
+                  box.addView(caption, new LinearLayout.LayoutParams(-1, dp(24)));
+                  box.setFocusable(true);
+                  box.setClickable(true);
+                  box.setOnClickListener(v -> action.run());
+                  box.setOnFocusChangeListener((v, focused) -> {
+                      v.setBackground(gradient(c1, c2, 9, focused));
+                      v.animate().scaleX(focused ? 1.045f : 1f).scaleY(focused ? 1.045f : 1f).setDuration(130);
+                      v.setTranslationZ(focused ? dp(8) : 0);
+                  });
+                  return box;
               }
 
               @Override public void onCreate(Bundle state) {
@@ -182,7 +222,7 @@ jobs:
                       View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
 
                   LinearLayout root = row();
-                  root.setPadding(dp(12), dp(12), dp(12), dp(12));
+                  root.setPadding(dp(14), dp(25), dp(14), dp(25));
                   root.setBackground(new GradientDrawable(
                       GradientDrawable.Orientation.TL_BR,
                       new int[]{0xFF32113C, 0xFF11143D, 0xFF03091D}));
@@ -190,12 +230,12 @@ jobs:
                   // LEFT NAVIGATION
                   LinearLayout side = column();
                   side.setGravity(Gravity.CENTER_VERTICAL);
-                  sideItem(side, "Installation", 0xFF258C39, () -> store());
-                  sideItem(side, "Channel", 0xFFC52C91, () -> show("البث المباشر"));
-                  sideItem(side, "Settings", 0xFF168B9B,
+                  sideItem(side, "Installation", 0xFF258C39, "↓", () -> store());
+                  sideItem(side, "Channel", 0xFFC52C91, "▣", () -> show("البث المباشر"));
+                  sideItem(side, "Settings", 0xFF168B9B, "⚙",
                       () -> open(new Intent(Settings.ACTION_SETTINGS)));
-                  sideItem(side, "USB", 0xFF258BC0, () -> show("USB والملفات"));
-                  sideItem(side, "Network", 0xFFD34A22,
+                  sideItem(side, "USB", 0xFF258BC0, "▣", () -> show("USB والملفات"));
+                  sideItem(side, "Network", 0xFFD34A22, "◉",
                       () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)));
                   root.addView(side, new LinearLayout.LayoutParams(dp(112), -1));
 
@@ -204,31 +244,31 @@ jobs:
                   center.setPadding(dp(2), dp(3), dp(2), dp(3));
 
                   LinearLayout top = row();
-                  addWeighted(top, poster("ONLINE TV", 0, () -> show("البث المباشر")), 2.2f, 4);
-                  addWeighted(top, poster("MOVIES", 1, () -> show("أفلام")), 1f, 4);
-                  addWeighted(top, poster("SERIES", 2, () -> show("مسلسلات")), 1f, 4);
-                  addWeighted(top, poster("ANIMATION", 3, () -> show("رسوم متحركة")), 1f, 4);
-                  center.addView(top, new LinearLayout.LayoutParams(-1, 0, 1.65f));
+                  addWeighted(top, poster("ONLINE TV", 0, () -> show("البث المباشر")), 2.2f, 7);
+                  addWeighted(top, poster("MOVIES", 1, () -> show("أفلام")), 1f, 7);
+                  addWeighted(top, poster("SERIES", 2, () -> show("مسلسلات")), 1f, 7);
+                  addWeighted(top, poster("ANIMATION", 3, () -> show("رسوم متحركة")), 1f, 7);
+                  center.addView(top, new LinearLayout.LayoutParams(-1, 0, 1.55f));
 
                   LinearLayout middle = row();
-                  addWeighted(middle, poster("ARABIC", 4, () -> show("عربي")), 1, 4);
-                  addWeighted(middle, poster("KURDISH", 5, () -> show("كردي")), 1, 4);
-                  addWeighted(middle, poster("SPORT", 6, () -> show("رياضة")), 1, 4);
-                  addWeighted(middle, poster("KIDS", 7, () -> show("أطفال")), 1, 4);
-                  center.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1.0f));
+                  addWeighted(middle, poster("ARABIC", 4, () -> show("عربي")), 1, 7);
+                  addWeighted(middle, poster("KURDISH", 5, () -> show("كردي")), 1, 7);
+                  addWeighted(middle, poster("SPORT", 6, () -> show("رياضة")), 1, 7);
+                  addWeighted(middle, poster("KIDS", 7, () -> show("أطفال")), 1, 7);
+                  center.addView(middle, new LinearLayout.LayoutParams(-1, 0, .96f));
 
                   LinearLayout bottom = row();
-                  addWeighted(bottom, button("H265", 0xFF079FE8, 0xFF0876C6, 18,
+                  addWeighted(bottom, bottomTile("H.265", "H265", 0xFF079FE8, 0xFF0876C6,
                       () -> show("H265")), 1, 4);
-                  addWeighted(bottom, button("YouTube", 0xFFE52525, 0xFFB20D18, 16,
+                  addWeighted(bottom, bottomTile("▶", "YouTube", 0xFFE52525, 0xFFB20D18,
                       () -> youtube()), 1, 4);
-                  addWeighted(bottom, button("Music", 0xFFDD4B46, 0xFF1686A1, 16,
+                  addWeighted(bottom, bottomTile("♫", "Music", 0xFFE33B62, 0xFF087FC0,
                       () -> show("موسيقى")), 1, 4);
-                  addWeighted(bottom, button("RADIO", 0xFF258AA8, 0xFF183A77, 16,
+                  addWeighted(bottom, bottomTile("◉", "RADIO", 0xFF13B5D0, 0xFF1749A0,
                       () -> show("راديو")), 1, 4);
-                  addWeighted(bottom, button("▦  OTHER", 0xFF0B2859, 0xFF071936, 14,
+                  addWeighted(bottom, bottomTile("▦", "OTHER", 0xFF102B61, 0xFF071936,
                       () -> show(null)), 1, 4);
-                  center.addView(bottom, new LinearLayout.LayoutParams(-1, 0, .62f));
+                  center.addView(bottom, new LinearLayout.LayoutParams(-1, 0, .68f));
                   root.addView(center, new LinearLayout.LayoutParams(0, -1, 1));
 
                   // RIGHT INFO + LANGUAGE FLAGS
