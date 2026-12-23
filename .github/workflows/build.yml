@@ -26,7 +26,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 6; versionName '6.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 7; versionName '7.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -241,6 +241,24 @@ jobs:
                   }
               }
 
+              boolean whiteOnly(Drawable d) {
+                  Bitmap bmp = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888);
+                  Drawable c = d.getConstantState() == null ? d : d.getConstantState().newDrawable().mutate();
+                  c.setBounds(0, 0, 24, 24);
+                  c.draw(new Canvas(bmp));
+                  int solid = 0, light = 0;
+                  float[] hsv = new float[3];
+                  for (int x = 0; x < 24; x++)
+                      for (int y = 0; y < 24; y++) {
+                          int p = bmp.getPixel(x, y);
+                          if (Color.alpha(p) < 100) continue;
+                          solid++;
+                          Color.colorToHSV(p, hsv);
+                          if (hsv[1] < 0.15f && hsv[2] > 0.85f) light++;
+                      }
+                  return solid > 0 && light > solid * 0.95f;
+              }
+
               int colorOf(Drawable d) {
                   Bitmap bmp = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888);
                   Drawable c = d.getConstantState() == null ? d : d.getConstantState().newDrawable().mutate();
@@ -404,10 +422,13 @@ jobs:
                   LinearLayout box = new LinearLayout(this);
                   box.setOrientation(LinearLayout.VERTICAL);
                   box.setGravity(Gravity.CENTER_HORIZONTAL);
+                  box.setClipChildren(false);
+                  box.setClipToPadding(false);
+                  box.setPadding(dp(5), dp(10), dp(5), 0);
                   ImageView img = new ImageView(this);
                   img.setImageDrawable(a.icon.getConstantState() == null ? a.icon : a.icon.getConstantState().newDrawable());
                   img.setPadding(dp(10), dp(10), dp(10), dp(10));
-                  img.setBackground(shape(0xFF353944, 0, 40));
+                  img.setBackground(shape(whiteOnly(a.icon) ? 0xFF353944 : Color.WHITE, 0, 40));
                   final FrameLayout f = ring(img, 72, 72, 36);
                   f.setTag(group + a.pkg);
                   f.setOnFocusChangeListener((v, has) -> highlight(v, has, 36));
@@ -417,6 +438,7 @@ jobs:
                   TextView t = text(a.name, 12);
                   t.setSingleLine();
                   t.setGravity(Gravity.CENTER);
+                  t.setPadding(0, dp(9), 0, 0);
                   box.addView(t, new LinearLayout.LayoutParams(dp(84), -2));
                   LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
                   p.rightMargin = dp(8);
@@ -530,7 +552,7 @@ jobs:
                   s.pkg = "settings";
                   s.name = "الإعدادات";
                   s.icon = getDrawable(android.R.drawable.ic_menu_manage);
-                  s.icon.setTint(Color.WHITE);
+                  s.icon.setTint(Color.DKGRAY);
                   s.intent = new Intent(Settings.ACTION_SETTINGS);
                   apps.add(s);
                   final List<String> order = Arrays.asList(prefs.getString("order", "").split(","));
