@@ -206,22 +206,6 @@ jobs:
                   build();
               }
 
-              void glass(View items) {
-                  View panel = (View) items.getParent();
-                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[] { 0x55FFFFFF, 0x1FFFFFFF });
-                  g.setCornerRadius(dp(24));
-                  g.setStroke(dp(1), 0x66FFFFFF);
-                  panel.setBackground(g);
-                  panel.setClipToOutline(true);
-                  ((ViewGroup) panel).setClipChildren(true);
-                  panel.setPadding(dp(8), 0, dp(8), 0);
-                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-                  p.topMargin = dp(4);
-                  p.rightMargin = dp(48);
-                  panel.setLayoutParams(p);
-              }
-
               void reveal() {
                   back.animate().cancel();
                   back.setAlpha(0.2f);
@@ -530,11 +514,9 @@ jobs:
                   Set<String> f = favs();
                   if (!f.isEmpty()) {
                       LinearLayout r = row(text("المفضلة", 15));
-                      glass(r);
                       for (App a : apps) if (f.contains(a.pkg)) r.addView(appTile(a, "fav"));
                   }
                   LinearLayout r = row(text("تطبيقاتك", 15));
-                  glass(r);
                   for (App a : apps) r.addView(appTile(a, "app"));
                   movies("الأعلى تقييماً", top);
                   if (!popular.isEmpty()) page.addView(text("This product uses the TMDB API but is not endorsed or certified by TMDB.", 9));
