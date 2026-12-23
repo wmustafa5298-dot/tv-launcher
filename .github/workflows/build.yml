@@ -15,20 +15,16 @@ jobs:
       - name: Create project
         run: |
           mkdir -p app/src/main/java/com/shashti/tv app/src/main/res/drawable
+          SANO_RES=""
           if [ -f assets/sano.png ]; then
             cp assets/sano.png app/src/main/res/drawable/sano.png
+            SANO_RES="sano"
           elif [ -f assets/sano.jpg ]; then
             cp assets/sano.jpg app/src/main/res/drawable/sano.jpg
+            SANO_RES="sano"
           elif [ -f assets/sano.webp ]; then
             cp assets/sano.webp app/src/main/res/drawable/sano.webp
-          else
-            for f in assets/sano*; do
-              if [ -f "$f" ]; then
-                ext="${f##*.}"
-                cp "$f" "app/src/main/res/drawable/sano.${ext}"
-                break
-              fi
-            done
+            SANO_RES="sano"
           fi
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -40,7 +36,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 17; versionName '17.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 16; versionName '16.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -111,6 +107,22 @@ jobs:
                   return g;
               }
 
+              GradientDrawable glassPanel(int radius, int strokeColor, int strokeDp) {
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                      new int[] { 0x661E2942, 0x440D1324 });
+                  g.setCornerRadius(dp(radius));
+                  g.setStroke(dp(strokeDp), strokeColor);
+                  return g;
+              }
+
+              GradientDrawable glassTile(boolean focused) {
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                      focused ? new int[] { 0x77FFFFFF, 0x3364B5F6 } : new int[] { 0x38FFFFFF, 0x1A182238 });
+                  g.setCornerRadius(dp(16));
+                  g.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x55FFFFFF);
+                  return g;
+              }
+
               TextView text(String s, int size, int color, boolean bold) {
                   TextView t = new TextView(this);
                   t.setText(s);
@@ -138,16 +150,14 @@ jobs:
               void startPulse(final View glow, final View border) {
                   if (activePulse != null) activePulse.cancel();
                   if (glow == null) return;
-                  activePulse = ValueAnimator.ofFloat(0.28f, 1.0f);
-                  activePulse.setDuration(560);
+                  activePulse = ValueAnimator.ofFloat(0.35f, 0.95f);
+                  activePulse.setDuration(750);
                   activePulse.setRepeatMode(ValueAnimator.REVERSE);
                   activePulse.setRepeatCount(ValueAnimator.INFINITE);
                   activePulse.setInterpolator(new AccelerateDecelerateInterpolator());
                   activePulse.addUpdateListener(anim -> {
                       float val = (Float) anim.getAnimatedValue();
                       glow.setAlpha(val);
-                      glow.setScaleX(0.98f + (val * 0.05f));
-                      glow.setScaleY(0.98f + (val * 0.05f));
                       if (border != null) border.setAlpha(0.75f + (val * 0.25f));
                   });
                   activePulse.start();
@@ -157,12 +167,12 @@ jobs:
                   if (sweep == null) return;
                   sweep.animate().cancel();
                   sweep.setVisibility(View.VISIBLE);
-                  sweep.setTranslationX(sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(240));
-                  sweep.setAlpha(0.85f);
+                  sweep.setTranslationX(-sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(220));
+                  sweep.setAlpha(0.55f);
                   sweep.animate()
-                      .translationX(dp(320))
+                      .translationX(dp(260))
                       .alpha(0f)
-                      .setDuration(460)
+                      .setDuration(520)
                       .setInterpolator(new DecelerateInterpolator())
                       .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
                       .start();
@@ -170,35 +180,25 @@ jobs:
 
               void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
                   v.animate().cancel();
-                  v.setTranslationZ(focus ? dp(28) : 0);
+                  v.setTranslationZ(focus ? dp(20) : 0);
                   v.animate()
                       .scaleX(focus ? scaleTo : 1f)
                       .scaleY(focus ? scaleTo : 1f)
-                      .rotation(focus ? 0.6f : 0f)
-                      .setDuration(focus ? 270 : 170)
-                      .setInterpolator(focus ? new OvershootInterpolator(2.15f) : new DecelerateInterpolator())
+                      .setDuration(focus ? 240 : 160)
+                      .setInterpolator(focus ? new OvershootInterpolator(1.75f) : new DecelerateInterpolator())
                       .start();
 
                   if (art != null) {
                       art.animate().cancel();
                       art.animate()
-                          .scaleX(focus ? 1.07f : 1f)
-                          .scaleY(focus ? 1.07f : 1f)
-                          .translationX(focus ? -dp(5) : 0f)
-                          .translationY(focus ? -dp(4) : 0f)
-                          .setDuration(focus ? 260 : 160)
-                          .setInterpolator(new DecelerateInterpolator())
+                          .translationX(focus ? -dp(3) : 0f)
+                          .translationY(focus ? -dp(2) : 0f)
+                          .setDuration(220)
                           .start();
                   }
 
                   if (focus) {
-                      if (border != null) {
-                          border.setVisibility(View.VISIBLE);
-                          border.setAlpha(1f);
-                          border.setScaleX(0.94f);
-                          border.setScaleY(0.94f);
-                          border.animate().scaleX(1f).scaleY(1f).setDuration(190).start();
-                      }
+                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
                       if (glow != null) { glow.setVisibility(View.VISIBLE); startPulse(glow, border); }
                       playSweep(sweep);
                   } else {
@@ -415,12 +415,12 @@ jobs:
 
                   final View glow = new View(this);
                   GradientDrawable gBg = new GradientDrawable();
-                  gBg.setColor(0x44FFFFFF);
+                  gBg.setColor(0x33FFFFFF);
                   gBg.setCornerRadius(dp(6));
                   glow.setBackground(gBg);
                   glow.setVisibility(View.INVISIBLE);
                   FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(-1, -1);
-                  glp.setMargins(-dp(6), -dp(6), -dp(6), -dp(6));
+                  glp.setMargins(-dp(4), -dp(4), -dp(4), -dp(4));
                   f.addView(glow, glp);
 
                   final ImageView art = new ImageView(this);
@@ -430,9 +430,9 @@ jobs:
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0xAAFFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  f.addView(sweep, new FrameLayout.LayoutParams(dp(110), -1));
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(90), -1));
 
                   final View focusBorder = new View(this);
                   focusBorder.setBackground(borderShape(2, true));
@@ -447,12 +447,6 @@ jobs:
                       bg.setCornerRadius(dp(2));
                       badge.setBackground(bg);
                       badge.setPadding(dp(10), dp(3), dp(10), dp(3));
-                  } else if (customArt != null) {
-                      GradientDrawable bg = new GradientDrawable();
-                      bg.setColor(0xCC0D111A);
-                      bg.setCornerRadius(dp(2));
-                      badge.setBackground(bg);
-                      badge.setPadding(dp(8), dp(2), dp(8), dp(2));
                   }
                   FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
                   bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
@@ -473,7 +467,7 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.13f, art, glow, focusBorder, sweep));
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.08f, art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> show(key));
                   return f;
               }
@@ -497,8 +491,8 @@ jobs:
                   row.addView(t);
 
                   row.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(f ? solidShape(0x55FFFFFF, 0x22FFFFFF, 22, true) : null);
-                      animateFocus(v, f, 1.14f, ic, null, null, null);
+                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
+                      animateFocus(v, f, 1.1f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -512,10 +506,10 @@ jobs:
                   final View glow = new View(this);
                   GradientDrawable gl = new GradientDrawable();
                   gl.setShape(GradientDrawable.OVAL);
-                  gl.setColor(0x44FFFFFF);
+                  gl.setColor(0x33FFFFFF);
                   glow.setBackground(gl);
                   glow.setVisibility(View.INVISIBLE);
-                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(52), dp(52));
+                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(50), dp(50));
                   glp.gravity = Gravity.CENTER;
                   f.addView(glow, glp);
 
@@ -538,12 +532,10 @@ jobs:
                       rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0xAAFFFFFF);
                       if (focus && countryLabel != null) {
                           countryLabel.setText(name);
-                          countryLabel.setTranslationY(dp(6));
-                          countryLabel.animate().alpha(0.15f).setDuration(60)
-                              .withEndAction(() -> countryLabel.animate().alpha(1f).translationY(0f).setDuration(200)
-                                  .setInterpolator(new OvershootInterpolator(1.6f)).start()).start();
+                          countryLabel.animate().alpha(0.3f).setDuration(80)
+                              .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
                       }
-                      animateFocus(v, focus, 1.26f, img, glow, ring, null);
+                      animateFocus(v, focus, 1.2f, img, glow, ring, null);
                   });
                   f.setOnClickListener(v -> show(name));
                   return f;
@@ -556,15 +548,15 @@ jobs:
                   boxTile.setBackground(solidShape(a, b, 3, false));
 
                   final View glow = new View(this);
-                  glow.setBackgroundColor(0x33FFFFFF);
+                  glow.setBackgroundColor(0x22FFFFFF);
                   glow.setVisibility(View.INVISIBLE);
                   boxTile.addView(glow, new FrameLayout.LayoutParams(-1, -1));
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0xAAFFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(95), -1));
+                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
 
                   final View border = new View(this);
                   border.setBackground(borderShape(3, true));
@@ -576,7 +568,7 @@ jobs:
                   t.setGravity(Gravity.CENTER);
                   boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.13f, t, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.09f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -614,11 +606,11 @@ jobs:
                   LinearLayout middle = box(true);
 
                   LinearLayout row1 = box(false);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, null);
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, sanoDrawable());
                   add(row1, onlineTv, 2.35f, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, null), 1f, 4);
                   add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, null), 1f, 4);
-                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, sanoDrawable()), 1f, 4);
+                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, null), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
@@ -673,16 +665,13 @@ jobs:
 
                   setContentView(outer);
 
-                  side.setAlpha(0f); side.setTranslationX(-dp(55)); side.setScaleY(0.92f);
-                  middle.setAlpha(0f); middle.setScaleX(0.9f); middle.setScaleY(0.9f); middle.setTranslationY(dp(16));
-                  right.setAlpha(0f); right.setTranslationX(dp(55)); right.setScaleY(0.92f);
+                  side.setAlpha(0f); side.setTranslationX(-dp(30));
+                  middle.setAlpha(0f); middle.setScaleX(0.95f); middle.setScaleY(0.95f);
+                  right.setAlpha(0f); right.setTranslationX(dp(30));
 
-                  side.animate().alpha(1f).translationX(0).scaleY(1f).setDuration(380).setStartDelay(40)
-                      .setInterpolator(new OvershootInterpolator(1.2f)).start();
-                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0).setDuration(440).setStartDelay(110)
-                      .setInterpolator(new OvershootInterpolator(1.1f)).start();
-                  right.animate().alpha(1f).translationX(0).scaleY(1f).setDuration(380).setStartDelay(180)
-                      .setInterpolator(new OvershootInterpolator(1.2f)).start();
+                  side.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(40).start();
+                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setStartDelay(110).setInterpolator(new DecelerateInterpolator()).start();
+                  right.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(180).start();
 
                   onlineTv.requestFocus();
               }
@@ -716,11 +705,66 @@ jobs:
                   final List<App> list = new ArrayList<>();
                   Set<String> s = cat == null ? null : saved(cat);
                   for (App a : apps) if (s == null || s.contains(a.pkg)) list.add(a);
+
+                  LinearLayout shell = box(true);
+                  shell.setPadding(dp(22), dp(20), dp(22), dp(20));
+                  shell.setBackground(glassPanel(24, 0x66FFFFFF, 1));
+
+                  LinearLayout header = box(false);
+                  header.setGravity(Gravity.CENTER_VERTICAL);
+                  header.setPadding(dp(14), dp(10), dp(14), dp(10));
+                  header.setBackground(glassPanel(16, 0x44FFFFFF, 1));
+
+                  String titleText = cat == null ? "OTHER  •  كل التطبيقات" : cat;
+                  TextView title = text(titleText, 18, Color.WHITE, true);
+                  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  TextView count = text(list.size() + " تطبيق", 12, 0xFFDDE8FF, false);
+                  count.setPadding(dp(10), dp(4), dp(10), dp(4));
+                  count.setBackground(glassTile(false));
+                  header.addView(count);
+
+                  if (cat != null) {
+                      Button addBtn = new Button(this);
+                      addBtn.setText("+ إضافة تطبيقات");
+                      addBtn.setTextColor(Color.WHITE);
+                      addBtn.setTextSize(12);
+                      addBtn.setAllCaps(false);
+                      addBtn.setBackground(glassTile(false));
+                      addBtn.setOnFocusChangeListener((v, f) -> {
+                          v.setBackground(glassTile(f));
+                          v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(150).start();
+                      });
+                      addBtn.setOnClickListener(v -> choose(cat));
+                      LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, dp(38));
+                      ap.setMargins(dp(10), 0, 0, 0);
+                      header.addView(addBtn, ap);
+                  }
+
+                  Button backBtn = new Button(this);
+                  backBtn.setText("رجوع");
+                  backBtn.setTextColor(Color.WHITE);
+                  backBtn.setTextSize(12);
+                  backBtn.setAllCaps(false);
+                  backBtn.setBackground(glassTile(false));
+                  backBtn.setOnFocusChangeListener((v, f) -> {
+                      v.setBackground(glassTile(f));
+                      v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(150).start();
+                  });
+                  backBtn.setOnClickListener(v -> close());
+                  LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, dp(38));
+                  bp.setMargins(dp(8), 0, 0, 0);
+                  header.addView(backBtn, bp);
+
+                  shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
                   GridView grid = new GridView(this);
                   grid.setNumColumns(5);
+                  grid.setHorizontalSpacing(dp(12));
                   grid.setVerticalSpacing(dp(12));
-                  grid.setPadding(dp(16), dp(16), dp(16), dp(16));
-                  grid.setSelector(solidShape(0x44FFFFFF, 0x44FFFFFF, 12, true));
+                  grid.setPadding(dp(4), dp(14), dp(4), dp(4));
+                  grid.setClipToPadding(false);
+                  grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
                   grid.setAdapter(new BaseAdapter() {
                       public int getCount() { return list.size(); }
                       public Object getItem(int i) { return list.get(i); }
@@ -728,22 +772,28 @@ jobs:
                       public View getView(int i, View old, ViewGroup parent) {
                           LinearLayout c = box(true);
                           c.setGravity(Gravity.CENTER);
-                          c.setPadding(dp(6), dp(8), dp(6), dp(8));
+                          c.setPadding(dp(10), dp(12), dp(10), dp(12));
+                          c.setBackground(glassTile(false));
                           ImageView img = new ImageView(MainActivity.this);
                           img.setImageDrawable(list.get(i).icon);
-                          c.addView(img, new LinearLayout.LayoutParams(-1, dp(56)));
-                          TextView t = text(list.get(i).name, 12, Color.WHITE, false);
+                          img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                          c.addView(img, new LinearLayout.LayoutParams(-1, dp(58)));
+                          TextView t = text(list.get(i).name, 12, Color.WHITE, true);
                           t.setGravity(Gravity.CENTER);
                           t.setSingleLine();
+                          t.setPadding(0, dp(6), 0, 0);
                           c.addView(t);
-                          c.setAlpha(0f);
-                          c.setScaleX(0.86f);
-                          c.setScaleY(0.86f);
-                          c.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                              .setDuration(220).setStartDelay(Math.min(i, 12) * 25L)
-                              .setInterpolator(new DecelerateInterpolator()).start();
                           return c;
                       }
+                  });
+                  grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                      public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                          if (v != null) {
+                              v.setBackground(glassTile(true));
+                              v.animate().scaleX(1.07f).scaleY(1.07f).setDuration(180).start();
+                          }
+                      }
+                      public void onNothingSelected(AdapterView<?> p) {}
                   });
                   grid.setOnItemClickListener((p, v, i, id) -> open(list.get(i).intent));
                   grid.setOnItemLongClickListener((p, v, i, id) -> {
@@ -756,17 +806,22 @@ jobs:
                           }).show();
                       return true;
                   });
-                  AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                      .setTitle(cat == null ? "كل التطبيقات" : cat).setView(grid).setNegativeButton("رجوع", null);
-                  if (cat != null) b.setPositiveButton("+ إضافة تطبيقات", (d, n) -> choose(cat));
-                  window = b.show();
-                  window.getWindow().setLayout(-1, -1);
-                  View decor = window.getWindow().getDecorView();
-                  decor.setScaleX(0.92f);
-                  decor.setScaleY(0.92f);
-                  decor.setAlpha(0f);
-                  decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(240)
-                      .setInterpolator(new OvershootInterpolator(1.15f)).start();
+                  shell.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  window = new AlertDialog.Builder(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
+                      .setView(shell)
+                      .create();
+                  window.show();
+                  if (window.getWindow() != null) {
+                      window.getWindow().setBackgroundDrawable(new ColorDrawable(0x66060B18));
+                      window.getWindow().setLayout(-1, -1);
+                      View decor = window.getWindow().getDecorView();
+                      decor.setAlpha(0f);
+                      decor.setScaleX(0.95f);
+                      decor.setScaleY(0.95f);
+                      decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220)
+                          .setInterpolator(new DecelerateInterpolator()).start();
+                  }
               }
 
               void choose(final String cat) {
