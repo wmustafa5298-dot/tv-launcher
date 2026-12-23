@@ -114,6 +114,22 @@ jobs:
                   return r;
               }
 
+              TextView navTab(String label, final int id) {
+                  TextView t = text(label, 14);
+                  t.setFocusable(true);
+                  t.setClickable(true);
+                  t.setTag("tab" + id);
+                  t.setPadding(dp(10), dp(8), dp(10), dp(8));
+                  t.setTextColor(0xFFE6E6E6);
+                  t.setOnClickListener(v -> show(id));
+                  t.setOnFocusChangeListener((v, has) -> {
+                      v.setScaleX(has ? 1.06f : 1f);
+                      v.setScaleY(has ? 1.06f : 1f);
+                      t.setTextColor(has ? Color.WHITE : 0xFFE6E6E6);
+                  });
+                  return t;
+              }
+
               @Override protected void onCreate(Bundle b) {
                   super.onCreate(b);
                   prefs = getSharedPreferences("tv", 0);
@@ -136,19 +152,27 @@ jobs:
 
                   page = new LinearLayout(this);
                   page.setOrientation(LinearLayout.VERTICAL);
-                  page.setPadding(dp(28), dp(4), 0, dp(30));
+                  page.setPadding(dp(16), dp(4), 0, dp(26));
                   LinearLayout hero = new LinearLayout(this);
                   this.hero = hero;
                   hero.setOrientation(LinearLayout.VERTICAL);
                   hero.setGravity(Gravity.BOTTOM);
                   LinearLayout bar = new LinearLayout(this);
                   bar.setGravity(Gravity.CENTER_VERTICAL);
+                  bar.setPadding(dp(2), 0, dp(12), 0);
+                  TextView homeTab = navTab("الرئيسية", 0);
+                  TextView appsTab = navTab("التطبيقات", 1);
+                  TextView favTab = navTab("المفضلة", 2);
+                  bar.addView(homeTab);
+                  bar.addView(appsTab);
+                  bar.addView(favTab);
                   View spacer = new View(this);
                   bar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1));
                   TextView brand = text("Google TV", 16);
                   brand.setTypeface(Typeface.DEFAULT_BOLD);
                   brand.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-                  brand.setPadding(0, 0, dp(12), 0);
+                  brand.setPadding(0, 0, dp(4), 0);
+                  brand.setTranslationY(dp(5)); // Lower Google TV slightly
                   bar.addView(brand);
                   hero.addView(bar);
                   hero.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
@@ -162,7 +186,7 @@ jobs:
                   title.setVisibility(View.GONE);
                   about.setVisibility(View.GONE);
                   info.setVisibility(View.GONE);
-                  page.addView(hero, new LinearLayout.LayoutParams(-1, dp(42)));
+                  page.addView(hero, new LinearLayout.LayoutParams(-1, dp(48)));
 
                   ScrollView scroll = new ScrollView(this);
                   scroll.setVerticalScrollBarEnabled(false);
@@ -388,7 +412,7 @@ jobs:
                       img.setScaleType(ImageView.ScaleType.CENTER_CROP);
                       img.setBackground(shape(0xFF282428, 0, 10));
                       image(m.poster, "w500", img);
-                      FrameLayout f = ring(img, 248, 138, 14);
+                      FrameLayout f = ring(img, 224, 126, 14);
                       f.setTag(label + m.title);
                       f.setOnFocusChangeListener((v, has) -> {
                           highlight(v, has, 10);
@@ -403,7 +427,7 @@ jobs:
                       });
                       f.setOnClickListener(v -> open(new Intent(Intent.ACTION_VIEW,
                           Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(m.title + " trailer")))));
-                      ((LinearLayout.LayoutParams) f.getLayoutParams()).rightMargin = dp(24);
+                      ((LinearLayout.LayoutParams) f.getLayoutParams()).rightMargin = dp(20);
                       r.addView(f);
                   }
               }
@@ -499,6 +523,7 @@ jobs:
                   String keep = old != null && old.getTag() != null ? old.getTag().toString() : null;
                   while (page.getChildCount() > 1) page.removeViewAt(1);
                   if (section != 0) {
+                      page.addView(text(section == 1 ? "التطبيقات" : "المفضلة", 20));
                       appGrid(section == 2);
                       enter();
                       if (keep != null) focus(keep);
@@ -516,7 +541,7 @@ jobs:
                   if (!popular.isEmpty()) page.addView(text("This product uses the TMDB API but is not endorsed or certified by TMDB.", 9));
                   enter();
                   if (keep != null) focus(keep);
-                  else if (!apps.isEmpty()) focus("app" + apps.get(0).pkg);
+                  else focus("tab0");
               }
 
               void open(Intent i) {
