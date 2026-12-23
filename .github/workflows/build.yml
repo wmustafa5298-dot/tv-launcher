@@ -24,7 +24,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 12; versionName '12.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 13; versionName '13.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -66,6 +66,7 @@ jobs:
           import android.provider.Settings;
           import android.text.Html;
           import android.view.*;
+          import android.view.animation.*;
           import android.widget.*;
           import java.util.*;
 
@@ -116,68 +117,136 @@ jobs:
                   parent.addView(v, p);
               }
 
-              // خلفية فنية لكل بطاقة لمحاكاة روح الصور بدون نصوص عشوائية
-              Drawable artDrawable(final int mode, final int c1, final int c2) {
+              void animateFocus(View v, boolean focus, float scaleTo) {
+                  v.animate().cancel();
+                  v.setTranslationZ(focus ? dp(16) : 0);
+                  v.animate()
+                      .scaleX(focus ? scaleTo : 1f)
+                      .scaleY(focus ? scaleTo : 1f)
+                      .setDuration(focus ? 220 : 160)
+                      .setInterpolator(focus ? new OvershootInterpolator(1.6f) : new DecelerateInterpolator())
+                      .start();
+              }
+
+              // بوسترات فنية متعددة الطبقات أقرب ما يمكن للصورة الأصلية
+              Drawable posterDrawable(final int mode, final int c1, final int c2) {
                   return new Drawable() {
                       @Override public void draw(Canvas canvas) {
                           Rect r = getBounds();
+                          int w = r.width(), h = r.height();
                           Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          LinearGradient lg = new LinearGradient(r.left, r.top, r.right, r.bottom, c1, c2, Shader.TileMode.CLAMP);
-                          p.setShader(lg);
-                          canvas.drawRect(r, p);
 
+                          // خلفية متدرجة
+                          p.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
+                          canvas.drawRect(r, p);
                           p.setShader(null);
-                          if (mode == 1) { // ONLINE TV: قوس أبيض كبير + شبح كاميرا
-                              p.setColor(0xE6FFFFFF);
-                              RectF arc = new RectF(r.left + r.width() * 0.25f, r.top - r.height() * 0.1f, r.right + r.width() * 0.35f, r.bottom + r.height() * 0.25f);
+
+                          if (mode == 1) { // ONLINE TV: شمس ذهبية + ظل مصور + قوس أبيض نظيف
+                              p.setShader(new RadialGradient(w * 0.35f, h * 0.35f, w * 0.55f, 0xFFFFD89B, 0x00FF7E5F, Shader.TileMode.CLAMP));
+                              canvas.drawRect(r, p);
+                              p.setShader(null);
+                              // ظل المصور والكاميرا
+                              p.setColor(0xDD1A0F14);
+                              canvas.drawCircle(w * 0.28f, h * 0.52f, h * 0.14f, p);
+                              canvas.drawRoundRect(new RectF(w * 0.14f, h * 0.64f, w * 0.42f, h), 20, 20, p);
+                              canvas.drawRoundRect(new RectF(w * 0.36f, h * 0.44f, w * 0.52f, h * 0.56f), 8, 8, p);
+                              // قوس أبيض بارز مثل الصورة الأصلية
+                              p.setColor(0xF0FFFFFF);
                               p.setStyle(Paint.Style.STROKE);
-                              p.setStrokeWidth(Math.max(12f, r.width() * 0.16f));
-                              canvas.drawArc(arc, 140, 170, false, p);
+                              p.setStrokeWidth(Math.max(18f, w * 0.14f));
+                              canvas.drawArc(new RectF(w * 0.42f, -h * 0.08f, w * 1.18f, h * 1.18f), 115, 130, false, p);
                               p.setStyle(Paint.Style.FILL);
-                              p.setColor(0x55000000);
-                              canvas.drawCircle(r.left + r.width() * 0.38f, r.top + r.height() * 0.48f, r.height() * 0.22f, p);
-                          } else if (mode == 2) { // MOVIES: قناع/إضاءة زرقاء
-                              p.setColor(0x5573E6FF);
-                              canvas.drawCircle(r.centerX(), r.top + r.height() * 0.42f, r.width() * 0.36f, p);
-                              p.setColor(0xCC0A1624);
-                              canvas.drawRoundRect(new RectF(r.left + r.width() * 0.22f, r.top + r.height() * 0.25f, r.right - r.width() * 0.22f, r.bottom), 28, 28, p);
-                          } else if (mode == 3) { // SERIES: خطوط هندسية/درع
-                              p.setColor(0x55FFFFFF);
-                              p.setStrokeWidth(6f);
-                              canvas.drawLine(r.left, r.bottom * 0.65f, r.right, r.top * 0.3f + r.height() * 0.3f, p);
-                              canvas.drawCircle(r.right * 0.72f, r.top + r.height() * 0.35f, r.width() * 0.22f, p);
-                          } else if (mode == 4) { // ANIMATION: وجه باندا مبسط
-                              float cx = r.exactCenterX();
-                              float cy = r.top + r.height() * 0.44f;
-                              float rad = Math.min(r.width(), r.height()) * 0.26f;
-                              p.setColor(0xFF1E2229);
-                              canvas.drawCircle(cx - rad * 0.75f, cy - rad * 0.75f, rad * 0.35f, p);
-                              canvas.drawCircle(cx + rad * 0.75f, cy - rad * 0.75f, rad * 0.35f, p);
-                              p.setColor(0xFFF3F5F8);
+                          } else if (mode == 2) { // MOVIES: طابع باتمان / خيال مظلم وإضاءة سيان
+                              p.setShader(new RadialGradient(w * 0.55f, h * 0.38f, w * 0.5f, 0xAA4FC3F7, 0x00000000, Shader.TileMode.CLAMP));
+                              canvas.drawRect(r, p);
+                              p.setShader(null);
+                              p.setColor(0xE60B131E);
+                              Path cowl = new Path();
+                              cowl.moveTo(w * 0.2f, h);
+                              cowl.lineTo(w * 0.28f, h * 0.38f);
+                              cowl.lineTo(w * 0.32f, h * 0.15f);
+                              cowl.lineTo(w * 0.42f, h * 0.3f);
+                              cowl.lineTo(w * 0.58f, h * 0.3f);
+                              cowl.lineTo(w * 0.68f, h * 0.15f);
+                              cowl.lineTo(w * 0.72f, h * 0.38f);
+                              cowl.lineTo(w * 0.8f, h);
+                              cowl.close();
+                              canvas.drawPath(cowl, p);
+                              // عينان مضيئتان
+                              p.setColor(0xFFB3E5FC);
+                              canvas.drawRoundRect(new RectF(w * 0.38f, h * 0.45f, w * 0.47f, h * 0.49f), 6, 6, p);
+                              canvas.drawRoundRect(new RectF(w * 0.53f, h * 0.45f, w * 0.62f, h * 0.49f), 6, 6, p);
+                          } else if (mode == 3) { // SERIES: طابع فايكنغ / زخرفة + عين زرقاء
+                              p.setColor(0xFF1F2730);
+                              canvas.drawRect(0, 0, w * 0.45f, h, p);
+                              p.setColor(0xFFCFD8DC);
+                              p.setStrokeWidth(4f);
+                              p.setStyle(Paint.Style.STROKE);
+                              for (int i = 0; i < 6; i++) {
+                                  canvas.drawLine(w * 0.12f, h * (0.15f + i * 0.12f), w * 0.36f, h * (0.22f + i * 0.12f), p);
+                                  canvas.drawLine(w * 0.36f, h * (0.15f + i * 0.12f), w * 0.12f, h * (0.22f + i * 0.12f), p);
+                              }
+                              p.setStyle(Paint.Style.FILL);
+                              // وجه مضيء وعين زرقاء
+                              p.setColor(0xFFD7B8A1);
+                              canvas.drawRect(w * 0.45f, 0, w, h, p);
+                              p.setColor(0xFF29B6F6);
+                              canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.11f, p);
+                              p.setColor(0xFF0D47A1);
+                              canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.05f, p);
+                          } else if (mode == 4) { // ANIMATION: باندا كيوت بظلال ناعمة
+                              p.setShader(new RadialGradient(w * 0.5f, h * 0.45f, w * 0.6f, 0xFFE8F5E9, 0xFF455A64, Shader.TileMode.CLAMP));
+                              canvas.drawRect(r, p);
+                              p.setShader(null);
+                              float cx = w * 0.5f, cy = h * 0.44f, rad = Math.min(w, h) * 0.28f;
+                              p.setColor(0xFF1A1E24);
+                              canvas.drawCircle(cx - rad * 0.72f, cy - rad * 0.72f, rad * 0.36f, p);
+                              canvas.drawCircle(cx + rad * 0.72f, cy - rad * 0.72f, rad * 0.36f, p);
+                              p.setColor(0xFFF7F9FC);
                               canvas.drawCircle(cx, cy, rad, p);
-                              p.setColor(0xFF181B20);
-                              canvas.drawCircle(cx - rad * 0.35f, cy - rad * 0.08f, rad * 0.22f, p);
-                              canvas.drawCircle(cx + rad * 0.35f, cy - rad * 0.08f, rad * 0.22f, p);
-                          } else if (mode == 5) { // ARABIC: كثبان ذهبية
-                              Path path = new Path();
-                              path.moveTo(r.left, r.bottom);
-                              path.quadTo(r.width() * 0.45f, r.top + r.height() * 0.35f, r.right, r.bottom * 0.72f);
-                              path.lineTo(r.right, r.bottom);
-                              path.close();
-                              p.setColor(0x88F2C166);
-                              canvas.drawPath(path, p);
-                          } else if (mode == 6) { // KURDISH: أفق بحري
-                              p.setColor(0x664DD0E1);
-                              canvas.drawRect(r.left, r.top + r.height() * 0.55f, r.right, r.bottom, p);
-                          } else if (mode == 7) { // SPORT: ملعب/ضوء
-                              p.setColor(0x55AEEA00);
-                              canvas.drawCircle(r.centerX(), r.centerY(), r.height() * 0.35f, p);
-                          } else if (mode == 8) { // KIDS: فقاعات ألوان
-                              p.setColor(0x77FFCA28);
-                              canvas.drawCircle(r.left + r.width() * 0.3f, r.top + r.height() * 0.4f, r.height() * 0.25f, p);
-                              p.setColor(0x77FF5252);
-                              canvas.drawCircle(r.right - r.width() * 0.25f, r.top + r.height() * 0.55f, r.height() * 0.2f, p);
+                              p.setColor(0xFF1A1E24);
+                              canvas.drawOval(new RectF(cx - rad * 0.62f, cy - rad * 0.28f, cx - rad * 0.12f, cy + rad * 0.22f), p);
+                              canvas.drawOval(new RectF(cx + rad * 0.12f, cy - rad * 0.28f, cx + rad * 0.62f, cy + rad * 0.22f), p);
+                              p.setColor(0xFF00BFA5);
+                              canvas.drawCircle(cx - rad * 0.34f, cy - rad * 0.05f, rad * 0.11f, p);
+                              canvas.drawCircle(cx + rad * 0.34f, cy - rad * 0.05f, rad * 0.11f, p);
+                              p.setColor(Color.WHITE);
+                              canvas.drawCircle(cx - rad * 0.38f, cy - rad * 0.09f, rad * 0.045f, p);
+                              canvas.drawCircle(cx + rad * 0.30f, cy - rad * 0.09f, rad * 0.045f, p);
+                              p.setColor(0xFF1A1E24);
+                              canvas.drawOval(new RectF(cx - rad * 0.12f, cy + rad * 0.22f, cx + rad * 0.12f, cy + rad * 0.38f), p);
+                          } else if (mode == 5) { // ARABIC: كثبان ذهبية + غروب
+                              p.setColor(0xFFFFE082);
+                              canvas.drawCircle(w * 0.72f, h * 0.3f, h * 0.18f, p);
+                              Path d1 = new Path();
+                              d1.moveTo(0, h); d1.quadTo(w * 0.3f, h * 0.4f, w * 0.7f, h * 0.72f); d1.lineTo(w, h * 0.55f); d1.lineTo(w, h); d1.close();
+                              p.setColor(0xCC5D3310); canvas.drawPath(d1, p);
+                          } else if (mode == 6) { // KURDISH: بحر وأفق + جبل
+                              p.setColor(0xFFFFB74D);
+                              canvas.drawCircle(w * 0.5f, h * 0.46f, h * 0.16f, p);
+                              p.setColor(0xCC0D47A1);
+                              canvas.drawRect(0, h * 0.56f, w, h, p);
+                              p.setColor(0x664FC3F7);
+                              canvas.drawRect(w * 0.28f, h * 0.58f, w * 0.72f, h * 0.65f, p);
+                          } else if (mode == 7) { // SPORT: أضواء ملعب + خطوط
+                              p.setShader(new RadialGradient(w * 0.5f, h * 0.2f, w * 0.65f, 0x99FFF176, 0x00000000, Shader.TileMode.CLAMP));
+                              canvas.drawRect(r, p);
+                              p.setShader(null);
+                              p.setColor(0x66FFFFFF);
+                              p.setStyle(Paint.Style.STROKE);
+                              p.setStrokeWidth(4f);
+                              canvas.drawCircle(w * 0.5f, h * 0.68f, h * 0.24f, p);
+                              p.setStyle(Paint.Style.FILL);
+                          } else if (mode == 8) { // KIDS: بالونات وألوان حيوية
+                              p.setColor(0xCCFFEB3B); canvas.drawCircle(w * 0.26f, h * 0.36f, h * 0.22f, p);
+                              p.setColor(0xCCFF4081); canvas.drawCircle(w * 0.72f, h * 0.38f, h * 0.24f, p);
+                              p.setColor(0xCC00E676); canvas.drawCircle(w * 0.5f, h * 0.62f, h * 0.2f, p);
                           }
+
+                          // تعتيم خفيف أسفل البطاقة حتى يبرز النص الأبيض
+                          p.setShader(new LinearGradient(0, h * 0.62f, 0, h, 0x00000000, 0x88000000, Shader.TileMode.CLAMP));
+                          canvas.drawRect(0, h * 0.62f, w, h, p);
+                          p.setShader(null);
                       }
                       @Override public void setAlpha(int alpha) {}
                       @Override public void setColorFilter(ColorFilter colorFilter) {}
@@ -192,7 +261,7 @@ jobs:
 
                   ImageView art = new ImageView(this);
                   art.setScaleType(ImageView.ScaleType.FIT_XY);
-                  art.setImageDrawable(artDrawable(mode, c1, c2));
+                  art.setImageDrawable(posterDrawable(mode, c1, c2));
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
 
                   final View focusBorder = new View(this);
@@ -200,38 +269,37 @@ jobs:
                   focusBorder.setVisibility(View.INVISIBLE);
                   f.addView(focusBorder, new FrameLayout.LayoutParams(-1, -1));
 
-                  TextView badge = text(label, whiteBadge ? 13 : 12, whiteBadge ? 0xFF141414 : 0xFFE6E6E6, true);
+                  TextView badge = text(label, whiteBadge ? 12 : 11, whiteBadge ? 0xFF141414 : 0xFFEDEDED, true);
                   badge.setGravity(Gravity.CENTER);
                   if (whiteBadge) {
                       GradientDrawable bg = new GradientDrawable();
                       bg.setColor(Color.WHITE);
                       bg.setCornerRadius(dp(2));
                       badge.setBackground(bg);
-                      badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+                      badge.setPadding(dp(10), dp(3), dp(10), dp(3));
                   }
                   FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
                   bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
-                  bp.setMargins(dp(whiteBadge ? 8 : 0), 0, 0, dp(whiteBadge ? 12 : 10));
+                  bp.setMargins(dp(whiteBadge ? 8 : 0), 0, 0, dp(whiteBadge ? 10 : 8));
                   f.addView(badge, bp);
 
                   if (playBtn) {
-                      TextView play = text("▶", 10, Color.WHITE, false);
+                      TextView play = text("▶", 9, Color.WHITE, false);
                       play.setGravity(Gravity.CENTER);
                       GradientDrawable ring = new GradientDrawable();
                       ring.setShape(GradientDrawable.OVAL);
-                      ring.setColor(0x55000000);
+                      ring.setColor(0x66000000);
                       ring.setStroke(dp(1), Color.WHITE);
                       play.setBackground(ring);
-                      FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(dp(24), dp(24));
+                      FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(dp(22), dp(22));
                       pp.gravity = Gravity.BOTTOM | Gravity.END;
-                      pp.setMargins(0, 0, dp(8), dp(10));
+                      pp.setMargins(0, 0, dp(7), dp(8));
                       f.addView(play, pp);
                   }
 
                   f.setOnFocusChangeListener((v, focus) -> {
                       focusBorder.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      v.setTranslationZ(focus ? dp(12) : 0);
-                      v.animate().scaleX(focus ? 1.05f : 1f).scaleY(focus ? 1.05f : 1f).setDuration(130);
+                      animateFocus(v, focus, 1.07f);
                   });
                   f.setOnClickListener(v -> show(key));
                   return f;
@@ -243,21 +311,21 @@ jobs:
                   row.setPadding(dp(6), dp(4), dp(6), dp(4));
                   row.setFocusable(true);
 
-                  TextView ic = text(icon, 14, Color.WHITE, true);
+                  TextView ic = text(icon, 13, Color.WHITE, true);
                   ic.setGravity(Gravity.CENTER);
                   GradientDrawable circle = new GradientDrawable();
                   circle.setShape(GradientDrawable.OVAL);
                   circle.setColor(color);
                   ic.setBackground(circle);
-                  row.addView(ic, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                  row.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
-                  TextView t = text(label, 13, 0xFFEAEAEA, false);
-                  t.setPadding(dp(10), 0, 0, 0);
+                  TextView t = text(label, 12, 0xFFEAEAEA, false);
+                  t.setPadding(dp(9), 0, 0, 0);
                   row.addView(t);
 
                   row.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 24, true) : null);
-                      v.animate().scaleX(f ? 1.06f : 1f).scaleY(f ? 1.06f : 1f).setDuration(120);
+                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
+                      animateFocus(v, f, 1.08f);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -266,33 +334,57 @@ jobs:
               FrameLayout flagCircle(final String name, final int c1, final int c2, final int c3) {
                   FrameLayout f = new FrameLayout(this);
                   f.setFocusable(true);
-                  f.setPadding(dp(3), dp(3), dp(3), dp(3));
+                  f.setPadding(dp(2), dp(2), dp(2), dp(2));
                   View circle = new View(this);
                   final GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { c1, c2, c3 });
                   bg.setShape(GradientDrawable.OVAL);
                   bg.setStroke(dp(2), 0x88FFFFFF);
                   circle.setBackground(bg);
-                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(44), dp(44));
+                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(40), dp(40));
                   cp.gravity = Gravity.CENTER;
                   f.addView(circle, cp);
 
                   f.setOnFocusChangeListener((v, focus) -> {
                       bg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0x55FFFFFF);
-                      v.animate().scaleX(focus ? 1.15f : 1f).scaleY(focus ? 1.15f : 1f).setDuration(120);
+                      animateFocus(v, focus, 1.18f);
                   });
                   f.setOnClickListener(v -> show(name));
                   return f;
+              }
+
+              View bottomTile(String label, int a, int b, int textColor, boolean html, Runnable run) {
+                  TextView t = text(label, html ? 17 : 18, textColor, true);
+                  if (html) t.setText(Html.fromHtml("You <font color='#FFFFFF'><b>Tube</b></font>"));
+                  t.setGravity(Gravity.CENTER);
+                  t.setFocusable(true);
+                  t.setBackground(solidShape(a, b, 3, false));
+                  t.setOnFocusChangeListener((v, f) -> {
+                      v.setBackground(solidShape(a, b, 3, f));
+                      animateFocus(v, f, 1.08f);
+                  });
+                  t.setOnClickListener(v -> run.run());
+                  return t;
               }
 
               @Override protected void onCreate(Bundle state) {
                   super.onCreate(state);
                   prefs = getSharedPreferences("tv", 0);
 
-                  LinearLayout root = box(false);
-                  root.setPadding(dp(18), dp(18), dp(18), dp(18));
-                  root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                  // خلفية الشاشة الكاملة
+                  FrameLayout outer = new FrameLayout(this);
+                  outer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                       new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E }));
 
+                  // حاوية بمسافات علوية وسفلية متوازنة حتى ما تمتد البطاقات طولياً زيادة
+                  LinearLayout root = box(false);
+                  FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-1, -1);
+                  rp.gravity = Gravity.CENTER;
+                  int padH = dp(26);
+                  int padV = dp(48); // يلم الواجهة عمودياً نفس أبعاد الصورة الأصلية
+                  root.setPadding(padH, padV, padH, padV);
+                  outer.addView(root, rp);
+
+                  // العمود الأيسر
                   LinearLayout side = box(true);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
@@ -304,20 +396,21 @@ jobs:
                   };
                   for (View v : sides) {
                       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-                      p.setMargins(0, dp(8), dp(8), dp(8));
+                      p.setMargins(0, dp(6), dp(8), dp(6));
                       side.addView(v, p);
                   }
-                  root.addView(side, new LinearLayout.LayoutParams(dp(150), -1));
+                  root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
 
+                  // الوسط
                   LinearLayout middle = box(true);
 
                   LinearLayout row1 = box(false);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false);
-                  add(row1, onlineTv, 2.3f, 4);
+                  add(row1, onlineTv, 2.35f, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false), 1f, 4);
                   add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false), 1f, 4);
                   add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false), 1f, 4);
-                  add(middle, row1, 2.2f, 2);
+                  add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
                   add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true), 1f, 4);
@@ -327,56 +420,21 @@ jobs:
                   add(middle, row2, 1.25f, 2);
 
                   LinearLayout row3 = box(false);
-                  TextView h265 = text("H265", 20, Color.WHITE, true);
-                  h265.setGravity(Gravity.CENTER);
-                  h265.setFocusable(true);
-                  h265.setBackground(solidShape(0xFF0099EE, 0xFF0077CC, 4, false));
-                  h265.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(0xFF0099EE, 0xFF0077CC, 4, f)));
-                  h265.setOnClickListener(v -> show("فيديو"));
-                  add(row3, h265, 1f, 4);
-
-                  TextView yt = text("", 18, Color.WHITE, true);
-                  yt.setText(Html.fromHtml("You <font color='#FFFFFF'><b>Tube</b></font>"));
-                  yt.setGravity(Gravity.CENTER);
-                  yt.setFocusable(true);
-                  yt.setBackground(solidShape(0xFFE62117, 0xFFB31217, 4, false));
-                  yt.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(0xFFE62117, 0xFFB31217, 4, f)));
-                  yt.setOnClickListener(v -> youtube());
-                  add(row3, yt, 1f, 4);
-
-                  TextView music = text("Music", 20, 0xFF1A1A1A, true);
-                  music.setGravity(Gravity.CENTER);
-                  music.setFocusable(true);
-                  music.setBackground(solidShape(0xFFF5F5F5, 0xFFE0F7FA, 4, false));
-                  music.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(0xFFF5F5F5, 0xFFE0F7FA, 4, f)));
-                  music.setOnClickListener(v -> show("موسيقى"));
-                  add(row3, music, 1f, 4);
-
-                  TextView radio = text("RADIO", 18, Color.WHITE, true);
-                  radio.setGravity(Gravity.CENTER);
-                  radio.setFocusable(true);
-                  radio.setBackground(solidShape(0xFF1C6F94, 0xFF0D3A58, 4, false));
-                  radio.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(0xFF1C6F94, 0xFF0D3A58, 4, f)));
-                  radio.setOnClickListener(v -> show("راديو"));
-                  add(row3, radio, 1f, 4);
-
-                  TextView other = text("▦  OTHER", 14, Color.WHITE, true);
-                  other.setGravity(Gravity.CENTER);
-                  other.setFocusable(true);
-                  other.setBackground(solidShape(0xFF0F2557, 0xFF0A173B, 4, false));
-                  other.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(0xFF0F2557, 0xFF0A173B, 4, f)));
-                  other.setOnClickListener(v -> show(null));
-                  add(row3, other, 1f, 4);
-
-                  add(middle, row3, 0.95f, 2);
+                  add(row3, bottomTile("H265", 0xFF0099EE, 0xFF0077CC, Color.WHITE, false, () -> show("فيديو")), 1f, 4);
+                  add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
+                  add(row3, bottomTile("Music", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> show("موسيقى")), 1f, 4);
+                  add(row3, bottomTile("RADIO", 0xFF1C6F94, 0xFF0D3A58, Color.WHITE, false, () -> show("راديو")), 1f, 4);
+                  add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
+                  add(middle, row3, 0.9f, 2);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
 
+                  // العمود الأيمن
                   LinearLayout right = box(true);
                   right.setPadding(dp(10), dp(4), 0, 0);
 
                   TextClock clock = new TextClock(this);
                   clock.setTextColor(Color.WHITE);
-                  clock.setTextSize(22);
+                  clock.setTextSize(20);
                   clock.setTypeface(Typeface.DEFAULT_BOLD);
                   clock.setGravity(Gravity.CENTER);
                   right.addView(clock);
@@ -385,13 +443,13 @@ jobs:
                   date.setFormat12Hour("dd / MMM / yyyy");
                   date.setFormat24Hour("dd / MMM / yyyy");
                   date.setTextColor(0xFFCCCCCC);
-                  date.setTextSize(12);
+                  date.setTextSize(11);
                   date.setGravity(Gravity.CENTER);
-                  date.setPadding(0, dp(2), 0, dp(10));
+                  date.setPadding(0, dp(2), 0, dp(8));
                   right.addView(date);
 
                   TextView sub = text("Turkish", 11, 0xFFB0B0B0, false);
-                  sub.setPadding(dp(8), 0, 0, dp(6));
+                  sub.setPadding(dp(8), 0, 0, dp(4));
                   right.addView(sub);
 
                   Object[][] flags = new Object[][] {
@@ -411,9 +469,16 @@ jobs:
                       }
                       add(right, pair, 1f, 2);
                   }
-                  root.addView(right, new LinearLayout.LayoutParams(dp(135), -1));
+                  root.addView(right, new LinearLayout.LayoutParams(dp(125), -1));
 
-                  setContentView(root);
+                  setContentView(outer);
+
+                  // حركة دخول ناعمة للواجهة بالكامل
+                  root.setAlpha(0f);
+                  root.setScaleX(0.96f);
+                  root.setScaleY(0.96f);
+                  root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(new DecelerateInterpolator()).start();
+
                   onlineTv.requestFocus();
               }
 
