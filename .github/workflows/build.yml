@@ -26,7 +26,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 7; versionName '7.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 8; versionName '8.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -118,19 +118,20 @@ jobs:
                   super.onCreate(b);
                   prefs = getSharedPreferences("tv", 0);
                   FrameLayout root = new FrameLayout(this);
-                  root.setBackgroundColor(Color.rgb(16, 14, 16));
+                  root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                      new int[] { 0xFF25304A, 0xFF100E18, 0xFF2A1830 }));
                   back = new ImageView(this);
                   back.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                  root.addView(back, new FrameLayout.LayoutParams(-1, dp(380)));
+                  root.addView(back, new FrameLayout.LayoutParams(-1, -1));
                   View shade = new View(this);
                   shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                       new int[] { 0xF5100E10, 0xAA100E10, 0x11100E10 }));
-                  root.addView(shade, new FrameLayout.LayoutParams(-1, dp(380)));
+                  root.addView(shade, new FrameLayout.LayoutParams(-1, -1));
                   View fade = new View(this);
                   fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[] { 0x00100E10, 0xFF100E10 }));
-                  FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-1, dp(160));
-                  fp.topMargin = dp(220);
+                      new int[] { 0x00100E10, 0x88100E10 }));
+                  FrameLayout.LayoutParams fp = new FrameLayout.LayoutParams(-1, -1);
+                  fp.topMargin = 0;
                   root.addView(fade, fp);
 
                   page = new LinearLayout(this);
@@ -167,13 +168,13 @@ jobs:
                   title.setTypeface(Typeface.DEFAULT_BOLD);
                   title.setMaxLines(2);
                   about = text("", 14);
-                  about.setMaxLines(3);
+                  about.setMaxLines(2);
                   about.setTextColor(0xFFCCCCCC);
                   info = text("", 13);
                   hero.addView(title);
                   hero.addView(about);
                   hero.addView(info);
-                  page.addView(hero, new LinearLayout.LayoutParams(dp(440), dp(230)));
+                  page.addView(hero, new LinearLayout.LayoutParams(dp(440), dp(185)));
 
                   ScrollView scroll = new ScrollView(this);
                   scroll.setVerticalScrollBarEnabled(false);
@@ -201,8 +202,21 @@ jobs:
                   info.setText("");
                   back.setTag(null);
                   back.setImageDrawable(null);
-                  hero.getLayoutParams().height = dp(id == 0 ? 230 : 110);
+                  hero.getLayoutParams().height = dp(id == 0 ? 185 : 110);
                   build();
+              }
+
+              void glass(View items) {
+                  View panel = (View) items.getParent();
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[] { 0x55FFFFFF, 0x1FFFFFFF });
+                  g.setCornerRadius(dp(24));
+                  g.setStroke(dp(1), 0x66FFFFFF);
+                  panel.setBackground(g);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                  p.topMargin = dp(4);
+                  p.rightMargin = dp(48);
+                  panel.setLayoutParams(p);
               }
 
               void reveal() {
@@ -513,9 +527,11 @@ jobs:
                   Set<String> f = favs();
                   if (!f.isEmpty()) {
                       LinearLayout r = row(text("المفضلة", 15));
+                      glass(r);
                       for (App a : apps) if (f.contains(a.pkg)) r.addView(appTile(a, "fav"));
                   }
                   LinearLayout r = row(text("تطبيقاتك", 15));
+                  glass(r);
                   for (App a : apps) r.addView(appTile(a, "app"));
                   movies("الأعلى تقييماً", top);
                   if (!popular.isEmpty()) page.addView(text("This product uses the TMDB API but is not endorsed or certified by TMDB.", 9));
