@@ -118,7 +118,7 @@ jobs:
 
               GradientDrawable glassPanel(int radius, int strokeColor, int strokeDp) {
                   GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                      new int[] { 0x661B2644, 0x440A1022 });
+                      new int[] { 0x33161E36, 0x220A1022 });
                   g.setCornerRadius(dp(radius));
                   g.setStroke(dp(strokeDp), strokeColor);
                   return g;
@@ -126,8 +126,8 @@ jobs:
 
               GradientDrawable glassTile(boolean focused) {
                   GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                      focused ? new int[] { 0x77FFFFFF, 0x3364B5F6 } : new int[] { 0x38FFFFFF, 0x1A182238 });
-                  g.setCornerRadius(dp(12));
+                      focused ? new int[] { 0x66FFFFFF, 0x3364B5F6 } : new int[] { 0x24FFFFFF, 0x14182238 });
+                  g.setCornerRadius(dp(14));
                   g.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x55FFFFFF);
                   return g;
               }
@@ -223,71 +223,6 @@ jobs:
                       if (d != null) return d;
                   }
                   return null;
-              }
-
-              Drawable otherArtDrawable(final int kind) {
-                  return new Drawable() {
-                      @Override public void draw(Canvas canvas) {
-                          Rect r = getBounds();
-                          int w = r.width(), h = r.height();
-                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-                          if (kind == 1) { // NETFLIX poster vibe
-                              p.setShader(new LinearGradient(0, 0, w, h, 0xFF8E1410, 0xFF1A0708, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              p.setColor(0x55FF6F00);
-                              canvas.drawCircle(w * 0.25f, h * 0.45f, h * 0.42f, p);
-                              p.setColor(0x4400B0FF);
-                              canvas.drawCircle(w * 0.78f, h * 0.48f, h * 0.38f, p);
-                              p.setColor(0xEE111111);
-                              canvas.drawRect(w * 0.46f, 0, w * 0.54f, h, p);
-                          } else if (kind == 2) { // YouTube poster vibe
-                              p.setShader(new LinearGradient(0, 0, w, h, 0xFF4E342E, 0xFF121212, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              p.setColor(0x55FFAB40);
-                              canvas.drawCircle(w * 0.5f, h * 0.32f, h * 0.4f, p);
-                              RectF btn = new RectF(w * 0.24f, h * 0.36f, w * 0.76f, h * 0.72f);
-                              p.setColor(0xFFE50914);
-                              canvas.drawRoundRect(btn, dp(10), dp(10), p);
-                              Path tri = new Path();
-                              tri.moveTo(w * 0.45f, h * 0.45f);
-                              tri.lineTo(w * 0.45f, h * 0.63f);
-                              tri.lineTo(w * 0.61f, h * 0.54f);
-                              tri.close();
-                              p.setColor(Color.WHITE);
-                              canvas.drawPath(tri, p);
-                          } else if (kind == 3) { // Google Play light card + triangle
-                              p.setShader(new LinearGradient(0, 0, w, h, 0xFFFFFFFF, 0xFFDDE6EE, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              float s = Math.min(w, h) * 0.38f;
-                              float lx = dp(18), cy = h * 0.5f;
-                              Path g1 = new Path(); g1.moveTo(lx, cy - s * 0.55f); g1.lineTo(lx + s * 0.9f, cy); g1.lineTo(lx + s * 0.45f, cy); g1.close();
-                              p.setColor(0xFF00E676); canvas.drawPath(g1, p);
-                              Path g2 = new Path(); g2.moveTo(lx, cy - s * 0.55f); g2.lineTo(lx + s * 0.45f, cy); g2.lineTo(lx, cy + s * 0.55f); g2.close();
-                              p.setColor(0xFF29B6F6); canvas.drawPath(g2, p);
-                              Path g3 = new Path(); g3.moveTo(lx, cy + s * 0.55f); g3.lineTo(lx + s * 0.9f, cy); g3.lineTo(lx + s * 0.45f, cy); g3.close();
-                              p.setColor(0xFFFFCA28); canvas.drawPath(g3, p);
-                          } else if (kind == 4) { // Filemanager
-                              p.setShader(new LinearGradient(0, 0, w, h, 0xFF19A7F0, 0xFF0A66C2, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                          } else if (kind == 5) { // KODI
-                              p.setShader(new LinearGradient(0, 0, w, h, 0xFF102A3A, 0xFF07131C, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              float cx = dp(28), cy = h * 0.5f, d = dp(12);
-                              Path dm = new Path();
-                              dm.moveTo(cx, cy - d); dm.lineTo(cx + d, cy); dm.lineTo(cx, cy + d); dm.lineTo(cx - d, cy); dm.close();
-                              p.setColor(0xFF17B2E8); canvas.drawPath(dm, p);
-                          }
-                      }
-                      @Override public void setAlpha(int alpha) {}
-                      @Override public void setColorFilter(ColorFilter colorFilter) {}
-                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-                  };
               }
 
               Drawable posterDrawable(final int mode, final int c1, final int c2) {
@@ -791,236 +726,174 @@ jobs:
               void save(String cat, Set<String> s) { prefs.edit().putStringSet("cat_" + cat, s).apply(); }
               void close() { if (window != null) window.dismiss(); }
 
-              View refMenuBtn(String icon, String label, int colorA, int colorB, Runnable run) {
-                  LinearLayout row = box(false);
-                  row.setGravity(Gravity.CENTER_VERTICAL);
-                  row.setPadding(dp(10), dp(8), dp(10), dp(8));
-                  row.setFocusable(true);
-                  row.setBackground(solidShape(colorA, colorB, 8, false));
-
-                  TextView ic = text(icon, 14, Color.WHITE, true);
-                  ic.setPadding(0, 0, dp(8), 0);
-                  row.addView(ic);
-
-                  TextView t = text(label, 13, Color.WHITE, true);
-                  row.addView(t);
-
-                  row.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(solidShape(colorA, colorB, 8, f));
-                      animateFocus(v, f, 1.05f, ic, null, null, null);
-                  });
-                  row.setOnClickListener(v -> run.run());
-                  return row;
-              }
-
-              View refArtTile(String label, int textColor, int artKind, boolean centerLabel, Runnable run) {
-                  FrameLayout f = new FrameLayout(this);
-                  f.setFocusable(true);
-                  f.setClipChildren(true);
-                  f.setBackground(borderShape(8, false));
-
-                  ImageView art = new ImageView(this);
-                  art.setScaleType(ImageView.ScaleType.FIT_XY);
-                  art.setImageDrawable(otherArtDrawable(artKind));
-                  f.addView(art, new FrameLayout.LayoutParams(-1, -1));
-
-                  final View border = new View(this);
-                  border.setBackground(borderShape(8, true));
-                  border.setVisibility(View.INVISIBLE);
-                  f.addView(border, new FrameLayout.LayoutParams(-1, -1));
-
-                  TextView t = text(label, artKind == 1 ? 18 : 14, textColor, true);
-                  FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2);
-                  if (centerLabel) {
-                      lp.gravity = Gravity.CENTER;
-                  } else if (artKind == 1) {
-                      lp.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
-                      lp.leftMargin = dp(16);
-                  } else {
-                      lp.gravity = Gravity.CENTER_VERTICAL | Gravity.START;
-                      lp.leftMargin = dp(48);
-                  }
-                  f.addView(t, lp);
-
-                  f.setOnFocusChangeListener((v, focus) -> {
-                      border.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      animateFocus(v, focus, 1.06f, art, null, border, null);
-                  });
-                  f.setOnClickListener(v -> run.run());
-                  return f;
-              }
-
-              View dockPill(String icon, String label, Runnable run) {
-                  LinearLayout col = box(true);
-                  col.setGravity(Gravity.CENTER);
-                  col.setFocusable(true);
-                  col.setPadding(dp(8), dp(4), dp(8), dp(4));
-
-                  TextView ic = text(icon, 13, 0xFF1A233A, true);
-                  ic.setGravity(Gravity.CENTER);
-                  GradientDrawable circle = new GradientDrawable();
-                  circle.setShape(GradientDrawable.OVAL);
-                  circle.setColor(0xEEFFFFFF);
-                  ic.setBackground(circle);
-                  col.addView(ic, new LinearLayout.LayoutParams(dp(28), dp(28)));
-
-                  TextView t = text(label, 11, Color.WHITE, false);
-                  t.setPadding(0, dp(2), 0, 0);
-                  col.addView(t);
-
-                  col.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(f ? glassTile(true) : null);
-                      animateFocus(v, f, 1.1f, ic, null, null, null);
-                  });
-                  col.setOnClickListener(v -> run.run());
-                  return col;
-              }
-
               void show(final String cat) {
                   close();
                   final List<App> list = new ArrayList<>();
                   Set<String> s = cat == null ? null : saved(cat);
                   for (App a : apps) if (s == null || s.contains(a.pkg)) list.add(a);
 
+                  final int cols = 5;
+                  final int rows = 3;
+                  final int pageSize = cols * rows; // 15 أيقونة بالصفحة
+                  final int totalPages = Math.max(1, (int) Math.ceil(list.size() / (double) pageSize));
+                  final int[] page = { 0 };
+
+                  FrameLayout rootOverlay = new FrameLayout(this);
+                  rootOverlay.setBackgroundColor(Color.TRANSPARENT);
+                  rootOverlay.setPadding(dp(28), dp(28), dp(28), dp(28));
+
                   LinearLayout shell = box(true);
-                  shell.setPadding(dp(18), dp(12), dp(18), dp(12));
+                  shell.setPadding(dp(20), dp(14), dp(20), dp(16));
                   shell.setBackground(glassPanel(22, 0x66FFFFFF, 1));
+                  FrameLayout.LayoutParams shellLp = new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      ViewGroup.LayoutParams.WRAP_CONTENT,
+                      Gravity.CENTER
+                  );
+                  rootOverlay.addView(shell, shellLp);
 
-                  // شريط علوي مرجعي (No Data + الساعة + العدد)
-                  LinearLayout topBar = box(false);
-                  topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setPadding(dp(10), dp(4), dp(10), dp(8));
-                  TextView noData = text("☁  No Data!", 13, 0xFFE8EEF8, false);
-                  topBar.addView(noData, new LinearLayout.LayoutParams(0, -2, 1f));
+                  LinearLayout header = box(false);
+                  header.setGravity(Gravity.CENTER_VERTICAL);
+                  header.setPadding(dp(6), 0, dp(6), dp(10));
 
-                  TextView count = text((cat == null ? "OTHER • " : cat + " • ") + list.size() + " تطبيق", 11, 0xFFDDE8FF, false);
-                  count.setPadding(dp(10), dp(3), dp(10), dp(3));
-                  count.setBackground(glassTile(false));
-                  topBar.addView(count);
+                  TextView title = text(cat == null ? "OTHER" : cat, 16, Color.WHITE, true);
+                  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                  TextClock topClock = new TextClock(this);
-                  topClock.setTextColor(Color.WHITE);
-                  topClock.setTextSize(13);
-                  topClock.setTypeface(Typeface.DEFAULT_BOLD);
-                  topClock.setPadding(dp(12), 0, 0, 0);
-                  topBar.addView(topClock);
-                  shell.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
+                  final TextView pageInfo = text("1 / " + totalPages + "  •  " + list.size(), 12, 0xFFE8EEF8, false);
+                  pageInfo.setPadding(dp(12), dp(4), dp(12), dp(4));
+                  pageInfo.setBackground(glassTile(false));
+                  header.addView(pageInfo);
 
-                  // محتوى مقسّم لقسمين: القسم الرئيسي المرجعي + قسم التطبيقات
-                  LinearLayout body = box(false);
-                  shell.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  Button prevBtn = new Button(this);
+                  prevBtn.setText("◀");
+                  prevBtn.setTextColor(Color.WHITE);
+                  prevBtn.setBackground(glassTile(false));
+                  prevBtn.setFocusable(true);
+                  LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  prevLp.leftMargin = dp(8);
+                  header.addView(prevBtn, prevLp);
 
-                  LinearLayout mainPane = box(true);
-                  mainPane.setPadding(dp(10), dp(10), dp(10), dp(8));
-                  mainPane.setBackground(glassPanel(16, 0x44FFFFFF, 1));
+                  Button nextBtn = new Button(this);
+                  nextBtn.setText("▶");
+                  nextBtn.setTextColor(Color.WHITE);
+                  nextBtn.setBackground(glassTile(false));
+                  nextBtn.setFocusable(true);
+                  LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  nextLp.leftMargin = dp(6);
+                  header.addView(nextBtn, nextLp);
 
-                  LinearLayout mainRow = box(false);
-                  LinearLayout leftMenu = box(true);
-                  View[] menuBtns = new View[] {
-                      refMenuBtn("📡", "Installation", 0xFF1E88E5, 0xFF1565C0, () -> store()),
-                      refMenuBtn("▶", "Channel", 0xFF009688, 0xFF00695C, () -> show("البث المباشر")),
-                      refMenuBtn("⚙", "DVB Setting", 0xFFF57C00, 0xFFE65100, () -> open(new Intent(Settings.ACTION_SETTINGS))),
-                      refMenuBtn("▦", "Other", 0xFF5C6BC0, 0xFF3949AB, () -> show(null))
-                  };
-                  for (View mb : menuBtns) add(leftMenu, mb, 1f, 4);
-                  mainRow.addView(leftMenu, new LinearLayout.LayoutParams(dp(138), -1));
+                  if (cat != null) {
+                      Button addBtn = new Button(this);
+                      addBtn.setText("+");
+                      addBtn.setTextColor(Color.WHITE);
+                      addBtn.setBackground(glassTile(false));
+                      addBtn.setFocusable(true);
+                      addBtn.setOnClickListener(v -> choose(cat));
+                      LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                      addLp.leftMargin = dp(6);
+                      header.addView(addBtn, addLp);
+                  }
 
-                  LinearLayout tilesCol = box(true);
-                  LinearLayout topTiles = box(false);
-                  add(topTiles, refArtTile("NETFLIX", Color.WHITE, 1, false, () -> launchApp("netflix", "https://www.netflix.com")), 1.45f, 4);
-                  add(topTiles, refArtTile("", Color.WHITE, 2, true, () -> youtube()), 1f, 4);
-                  add(tilesCol, topTiles, 1.35f, 2);
+                  Button closeBtn = new Button(this);
+                  closeBtn.setText("✕");
+                  closeBtn.setTextColor(Color.WHITE);
+                  closeBtn.setBackground(glassTile(false));
+                  closeBtn.setFocusable(true);
+                  closeBtn.setOnClickListener(v -> close());
+                  LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  closeLp.leftMargin = dp(6);
+                  header.addView(closeBtn, closeLp);
 
-                  LinearLayout botTiles = box(false);
-                  add(botTiles, refArtTile("Google Play", 0xFF1A233A, 3, false, () -> store()), 1f, 4);
-                  add(botTiles, refArtTile("Filemanager", Color.WHITE, 4, true, () -> open(new Intent(Intent.ACTION_GET_CONTENT))), 1f, 4);
-                  add(botTiles, refArtTile("KODI", Color.WHITE, 5, false, () -> launchApp("kodi", "https://kodi.tv")), 1f, 4);
-                  add(tilesCol, botTiles, 1f, 2);
-                  mainRow.addView(tilesCol, new LinearLayout.LayoutParams(0, -1, 1f));
-                  mainPane.addView(mainRow, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
-                  // شريط سفلي مرجعي (Home / Apps / Settings)
-                  LinearLayout dock = box(false);
-                  dock.setGravity(Gravity.CENTER);
-                  dock.setPadding(0, dp(6), 0, 0);
-                  add(dock, dockPill("⌂", "Home", () -> close()), 1f, 4);
-                  if (cat != null) add(dock, dockPill("+", "إضافة", () -> choose(cat)), 1f, 4);
-                  add(dock, dockPill("⚙", "Settings", () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 4);
-                  mainPane.addView(dock, new LinearLayout.LayoutParams(-1, dp(54)));
+                  final LinearLayout gridBox = box(true);
+                  shell.addView(gridBox, new LinearLayout.LayoutParams(-1, -2));
 
-                  LinearLayout.LayoutParams mainPaneLp = new LinearLayout.LayoutParams(0, -1, 1.15f);
-                  mainPaneLp.rightMargin = dp(10);
-                  body.addView(mainPane, mainPaneLp);
+                  final Runnable[] renderPage = new Runnable[1];
+                  renderPage[0] = () -> {
+                      gridBox.removeAllViews();
+                      int start = page[0] * pageSize;
+                      pageInfo.setText((page[0] + 1) + " / " + totalPages + "  •  " + list.size());
 
-                  // القسم الثاني: التطبيقات
-                  LinearLayout appsPane = box(true);
-                  appsPane.setPadding(dp(10), dp(10), dp(10), dp(10));
-                  appsPane.setBackground(glassPanel(16, 0x44FFFFFF, 1));
-                  TextView appsLbl = text("التطبيقات", 13, Color.WHITE, true);
-                  appsLbl.setPadding(dp(4), 0, 0, dp(6));
-                  appsPane.addView(appsLbl);
+                      for (int r = 0; r < rows; r++) {
+                          LinearLayout row = box(false);
+                          for (int c = 0; c < cols; c++) {
+                              int idx = start + r * cols + c;
+                              if (idx < list.size()) {
+                                  final App a = list.get(idx);
+                                  LinearLayout cell = box(true);
+                                  cell.setGravity(Gravity.CENTER);
+                                  cell.setFocusable(true);
+                                  cell.setClickable(true);
+                                  cell.setPadding(dp(8), dp(10), dp(8), dp(10));
+                                  cell.setBackground(glassTile(false));
 
-                  GridView grid = new GridView(this);
-                  grid.setNumColumns(3);
-                  grid.setHorizontalSpacing(dp(8));
-                  grid.setVerticalSpacing(dp(8));
-                  grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
-                  grid.setAdapter(new BaseAdapter() {
-                      public int getCount() { return list.size(); }
-                      public Object getItem(int i) { return list.get(i); }
-                      public long getItemId(int i) { return i; }
-                      public View getView(int i, View old, ViewGroup parent) {
-                          LinearLayout c = box(true);
-                          c.setGravity(Gravity.CENTER);
-                          c.setPadding(dp(6), dp(8), dp(6), dp(8));
-                          c.setBackground(glassTile(false));
-                          ImageView img = new ImageView(MainActivity.this);
-                          img.setImageDrawable(list.get(i).icon);
-                          img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                          c.addView(img, new LinearLayout.LayoutParams(-1, dp(46)));
-                          TextView t = text(list.get(i).name, 11, Color.WHITE, true);
-                          t.setGravity(Gravity.CENTER);
-                          t.setSingleLine();
-                          t.setPadding(0, dp(4), 0, 0);
-                          c.addView(t);
-                          return c;
-                      }
-                  });
-                  grid.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                      public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
-                          if (v != null) {
-                              v.setBackground(glassTile(true));
-                              v.animate().scaleX(1.07f).scaleY(1.07f).setDuration(180).start();
+                                  ImageView img = new ImageView(MainActivity.this);
+                                  img.setImageDrawable(a.icon);
+                                  img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                                  cell.addView(img, new LinearLayout.LayoutParams(dp(54), dp(54)));
+
+                                  TextView lbl = text(a.name, 12, Color.WHITE, true);
+                                  lbl.setGravity(Gravity.CENTER);
+                                  lbl.setSingleLine();
+                                  lbl.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                                  lbl.setPadding(0, dp(6), 0, 0);
+                                  cell.addView(lbl, new LinearLayout.LayoutParams(-1, -2));
+
+                                  cell.setOnFocusChangeListener((v, hasFocus) -> {
+                                      v.setBackground(glassTile(hasFocus));
+                                      animateFocus(v, hasFocus, 1.07f, img, null, null, null);
+                                  });
+                                  cell.setOnClickListener(v -> {
+                                      close();
+                                      open(a.intent);
+                                  });
+                                  cell.setOnLongClickListener(v -> {
+                                      String[] items = cat == null ? new String[] { "حذف التطبيق" } : new String[] { "حذف التطبيق", "إزالة من التصنيف" };
+                                      new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                                          .setTitle(a.name)
+                                          .setItems(items, (d, n) -> {
+                                              if (n == 0) open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
+                                              else { Set<String> set = saved(cat); set.remove(a.pkg); save(cat, set); show(cat); }
+                                          }).show();
+                                      return true;
+                                  });
+                                  add(row, cell, 1f, 6);
+                              } else {
+                                  View spacer = new View(MainActivity.this);
+                                  add(row, spacer, 1f, 6);
+                              }
                           }
+                          LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, dp(112));
+                          rowLp.topMargin = dp(4);
+                          rowLp.bottomMargin = dp(4);
+                          gridBox.addView(row, rowLp);
                       }
-                      public void onNothingSelected(AdapterView<?> p) {}
+                  };
+
+                  prevBtn.setOnClickListener(v -> {
+                      if (page[0] > 0) { page[0]--; renderPage[0].run(); }
                   });
-                  grid.setOnItemClickListener((p, v, i, id) -> open(list.get(i).intent));
-                  grid.setOnItemLongClickListener((p, v, i, id) -> {
-                      final App a = list.get(i);
-                      String[] items = cat == null ? new String[] { "حذف التطبيق" } : new String[] { "حذف التطبيق", "إزالة من التصنيف" };
-                      new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(a.name)
-                          .setItems(items, (d, n) -> {
-                              if (n == 0) open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
-                              else { Set<String> set = saved(cat); set.remove(a.pkg); save(cat, set); show(cat); }
-                          }).show();
-                      return true;
+                  nextBtn.setOnClickListener(v -> {
+                      if (page[0] < totalPages - 1) { page[0]++; renderPage[0].run(); }
                   });
-                  appsPane.addView(grid, new LinearLayout.LayoutParams(-1, 0, 1f));
-                  body.addView(appsPane, new LinearLayout.LayoutParams(0, -1, 1f));
+
+                  renderPage[0].run();
 
                   window = new AlertDialog.Builder(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
-                      .setView(shell)
+                      .setView(rootOverlay)
                       .create();
                   window.show();
                   if (window.getWindow() != null) {
-                      window.getWindow().setBackgroundDrawable(new ColorDrawable(0x66060B18));
+                      window.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                      window.getWindow().setDimAmount(0f);
+                      window.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                       window.getWindow().setLayout(-1, -1);
                       View decor = window.getWindow().getDecorView();
                       decor.setAlpha(0f);
-                      decor.setScaleX(0.95f);
-                      decor.setScaleY(0.95f);
-                      decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220)
+                      decor.setScaleX(0.96f);
+                      decor.setScaleY(0.96f);
+                      decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200)
                           .setInterpolator(new DecelerateInterpolator()).start();
                   }
               }
