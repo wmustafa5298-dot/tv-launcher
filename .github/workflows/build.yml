@@ -192,7 +192,7 @@ jobs:
                           }
                           runOnUiThread(() -> { list.clear(); list.addAll(got); build(); });
                       } catch (Exception e) {
-                          runOnUiThread(() -> about.setText("تعذر تحميل الأفلام، تأكد من الإنترنت والمفتاح"));
+                          runOnUiThread(() -> about.setText("خطأ: " + e.getClass().getSimpleName()));
                       }
                   }).start();
               }
