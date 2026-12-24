@@ -1629,10 +1629,11 @@ jobs:
           }
           EOF
       - name: Build debug APK
-        run: |
+        run:
           gradle :app:assembleDebug --console=plain > build.log 2>&1 || {
             echo "=== FIRST ERRORS ==="
             grep -nE "error:|FAILED|FAILURE:|exception|cannot find symbol|package .* does not exist" build.log | head -n 40
+          sed -n '1285,1298p' app/src/main/java/com/shashti/tv/MainActivity.java
             exit 1
           }
  
