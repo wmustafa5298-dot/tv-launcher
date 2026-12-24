@@ -48,7 +48,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 33; versionName '33.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 34; versionName '34.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -102,13 +102,14 @@ jobs:
               static class App { String pkg, name; Drawable icon; Intent intent; }
               final List<App> apps = new ArrayList<>();
               SharedPreferences prefs;
-              AlertDialog window;
               ValueAnimator activePulse;
 
-              final TextView[] slotLabels = new TextView[8];
               final ImageView[] slotIcons = new ImageView[8];
               TextView rightSubLabel;
               FrameLayout outerRoot;
+              FrameLayout appsLayer;
+              String currentAppsCat = null;
+              boolean appsOpen = false;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -116,8 +117,9 @@ jobs:
 
               int[] currentBgColors() {
                   int theme = prefs.getInt("bg_theme", 0);
-                  if (theme == 1) return new int[] { 0xFF1C1C24, 0xFF0E1018, 0xFF06070C };
+                  if (theme == 1) return new int[] { 0xFF1A1B24, 0xFF0C0E16, 0xFF05060B };
                   if (theme == 2) return new int[] { 0xFF0D3B36, 0xFF081F2C, 0xFF040D14 };
+                  if (theme == 3) return new int[] { 0xFF321B3A, 0xFF162447, 0xFF0A1633 };
                   return new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E };
               }
 
@@ -134,12 +136,10 @@ jobs:
 
               void applyBgTheme() {
                   if (outerRoot == null) return;
-                  if (launcherStyle() == 1) {
-                      GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[] { 0xFF321B3A, 0xFF162447, 0xFF0A1633 });
-                      outerRoot.setBackground(bg);
-                  } else {
-                      outerRoot.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors()));
+                  Drawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors());
+                  outerRoot.setBackground(bg);
+                  if (appsLayer != null && appsOpen) {
+                      appsLayer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors()));
                   }
               }
 
@@ -158,19 +158,11 @@ jobs:
                   return g;
               }
 
-              GradientDrawable glassPanel(int radius, int strokeColor, int strokeDp) {
-                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                      new int[] { 0x441B2542, 0x330D1326 });
-                  g.setCornerRadius(dp(radius));
-                  g.setStroke(dp(strokeDp), strokeColor);
-                  return g;
-              }
-
               GradientDrawable glassTile(boolean focused) {
                   GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                      focused ? new int[] { 0x664A659D, 0x44233357 } : new int[] { 0x4A3A4E78, 0x38253454 });
+                      focused ? new int[] { 0x884A659D, 0x66233357 } : new int[] { 0x663A4E78, 0x55253454 });
                   g.setCornerRadius(dp(8));
-                  g.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x558FA8D8);
+                  g.setStroke(dp(focused ? 2 : 1), focused ? 0xFFFFFFFF : 0x778FA8D8);
                   return g;
               }
 
@@ -337,11 +329,11 @@ jobs:
 
               void openLauncherSettings() {
                   final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي" };
-                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي" };
+                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "أزرق كلاسيكي DVB" };
                   final String[] focusNames = { "قياسي", "مريح (تكبير أكبر)", "هادئ" };
 
                   String styleCurrent = styleNames[Math.max(0, Math.min(1, launcherStyle()))];
-                  String bgCurrent = bgNames[Math.max(0, Math.min(2, prefs.getInt("bg_theme", 0)))];
+                  String bgCurrent = bgNames[Math.max(0, Math.min(3, prefs.getInt("bg_theme", 0)))];
                   String focusCurrent = focusNames[Math.max(0, Math.min(2, prefs.getInt("focus_mode", 0)))];
                   String badgeStatus = showPosterBadges() ? "مفعّلة" : "مخفية";
 
@@ -416,22 +408,21 @@ jobs:
               View classicSideBtn(String label, String icon, int c1, int c2, Runnable run) {
                   LinearLayout row = box(false, true);
                   row.setGravity(Gravity.CENTER_VERTICAL);
-                  row.setFocusable(true);
-                  row.setClickable(true);
-                  row.setPadding(dp(14), dp(8), dp(14), dp(8));
+                  row.setPadding(dp(12), dp(6), dp(12), dp(6));
                   row.setBackground(solidShape(c1, c2, 6, false));
+
+                  TextView ic = text(icon, 15, Color.WHITE, true);
+                  ic.setGravity(Gravity.CENTER);
+                  row.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
+
+                  TextView t = text(label, 13, Color.WHITE, true);
+                  t.setSingleLine();
+                  t.setPadding(dp(8), 0, 0, 0);
+                  row.addView(t);
 
                   final View border = new View(this);
                   border.setBackground(borderShape(6, true));
                   border.setVisibility(View.INVISIBLE);
-
-                  TextView ic = text(icon, 16, Color.WHITE, true);
-                  ic.setGravity(Gravity.CENTER);
-                  row.addView(ic, new LinearLayout.LayoutParams(dp(34), dp(34)));
-
-                  TextView t = text(label, 14, Color.WHITE, true);
-                  t.setPadding(dp(10), 0, 0, 0);
-                  row.addView(t);
 
                   FrameLayout wrap = new FrameLayout(this);
                   wrap.setFocusable(true);
@@ -487,15 +478,16 @@ jobs:
 
                   LinearLayout inner = box(false, false);
                   inner.setGravity(Gravity.CENTER);
-                  inner.setPadding(dp(12), dp(8), dp(12), dp(8));
+                  inner.setPadding(dp(10), dp(6), dp(10), dp(6));
 
                   if (!sub.isEmpty()) {
-                      TextView ic = text(sub, 16, textColor, true);
-                      ic.setPadding(0, 0, dp(8), 0);
+                      TextView ic = text(sub, 15, textColor, true);
+                      ic.setPadding(0, 0, dp(6), 0);
                       inner.addView(ic);
                   }
 
-                  TextView t = text(title, 20, textColor, true);
+                  TextView t = text(title, 18, textColor, true);
+                  t.setSingleLine();
                   if (htmlYt) t.setText(Html.fromHtml("<font color='#FF2A2A'>▶</font> <font color='#FFFFFF'><b>YouTube</b></font>"));
                   inner.addView(t);
                   f.addView(inner, new FrameLayout.LayoutParams(-1, -1));
@@ -513,18 +505,19 @@ jobs:
                   col.setGravity(Gravity.CENTER);
                   col.setFocusable(true);
                   col.setClickable(true);
-                  col.setPadding(dp(18), dp(4), dp(18), dp(4));
+                  col.setPadding(dp(22), dp(3), dp(22), dp(3));
 
-                  TextView ic = text(icon, 16, 0xFF142238, true);
+                  TextView ic = text(icon, 15, 0xFF142238, true);
                   ic.setGravity(Gravity.CENTER);
                   GradientDrawable circle = new GradientDrawable();
                   circle.setShape(GradientDrawable.OVAL);
                   circle.setColor(0xEEFFFFFF);
                   ic.setBackground(circle);
-                  col.addView(ic, new LinearLayout.LayoutParams(dp(34), dp(34)));
+                  col.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
                   TextView lbl = text(label, 12, Color.WHITE, false);
-                  lbl.setPadding(0, dp(3), 0, 0);
+                  lbl.setSingleLine();
+                  lbl.setPadding(0, dp(2), 0, 0);
                   col.addView(lbl);
 
                   col.setOnFocusChangeListener((v, f) -> {
@@ -537,12 +530,12 @@ jobs:
 
               void buildClassicLauncher(FrameLayout outer) {
                   int dm = getResources().getDisplayMetrics().widthPixels;
-                  int targetW = Math.min(dp(1060), (int) (dm * 0.92f));
+                  int targetW = Math.min(dp(920), (int) (dm * 0.84f));
 
                   FrameLayout frameWrap = new FrameLayout(this);
                   FrameLayout.LayoutParams wrapLp = new FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-                  wrapLp.topMargin = dp(20);
-                  wrapLp.bottomMargin = dp(18);
+                  wrapLp.topMargin = dp(24);
+                  wrapLp.bottomMargin = dp(20);
                   outer.addView(frameWrap, wrapLp);
 
                   LinearLayout page = box(true, false);
@@ -550,16 +543,16 @@ jobs:
 
                   LinearLayout topBar = box(false, false);
                   topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setPadding(dp(14), dp(2), dp(14), dp(10));
+                  topBar.setPadding(dp(12), dp(2), dp(12), dp(8));
 
-                  TextView netStatus = text("☁  No Data!", 15, Color.WHITE, false);
+                  TextView netStatus = text("☁  No Data!", 14, Color.WHITE, false);
                   topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock topClock = new TextClock(this);
                   topClock.setFormat12Hour("HH:mm");
                   topClock.setFormat24Hour("HH:mm");
                   topClock.setTextColor(Color.WHITE);
-                  topClock.setTextSize(16);
+                  topClock.setTextSize(15);
                   topClock.setTypeface(Typeface.DEFAULT_BOLD);
                   topBar.addView(topClock);
                   page.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
@@ -571,7 +564,7 @@ jobs:
                   add(leftCol, classicSideBtn("Channel", "▶", 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
                   add(leftCol, classicSideBtn("DVB Setting", "⚙", 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
                   add(leftCol, classicSideBtn("Other", "▦", 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
-                  center.addView(leftCol, new LinearLayout.LayoutParams(dp(205), -1));
+                  center.addView(leftCol, new LinearLayout.LayoutParams(dp(185), -1));
 
                   Drawable moviesArt = drawableByName("movies");
                   Drawable seriesArt = drawableByName("series");
@@ -579,16 +572,16 @@ jobs:
                   LinearLayout rightArea = box(true, false);
                   LinearLayout topCards = box(false, false);
                   add(topCards, classicCard("NETFLIX", "", 0xFFD32F2F, 0xFF7F0000, Color.WHITE, false, moviesArt,
-                      () -> launchApp("netflix", "https://www.netflix.com")), 1.65f, 6);
+                      () -> launchApp("netflix", "https://www.netflix.com")), 1.65f, 5);
                   add(topCards, classicCard("", "", 0xFF2C231D, 0xFF130E0C, Color.WHITE, true, seriesArt,
-                      () -> youtube()), 1f, 6);
-                  add(rightArea, topCards, 1.32f, 2);
+                      () -> youtube()), 1f, 5);
+                  add(rightArea, topCards, 1.3f, 2);
 
                   LinearLayout botCards = box(false, false);
-                  add(botCards, classicCard("Google Play", "▶", 0xFFF5F7FA, 0xFFD7E0EC, 0xFF1F2937, false, null, () -> store()), 1f, 6);
-                  add(botCards, classicCard("Filemanager", "📁", 0xFF13A3E8, 0xFF0A7EC2, Color.WHITE, false, null, () -> show("USB والملفات")), 1f, 6);
+                  add(botCards, classicCard("Google Play", "▶", 0xFFF5F7FA, 0xFFD7E0EC, 0xFF1F2937, false, null, () -> store()), 1f, 5);
+                  add(botCards, classicCard("Filemanager", "📁", 0xFF13A3E8, 0xFF0A7EC2, Color.WHITE, false, null, () -> show("USB والملفات")), 1f, 5);
                   add(botCards, classicCard("KODI", "❖", 0xFF122636, 0xFF0A141E, 0xFF38BDF8, false, null,
-                      () -> launchApp("kodi", "https://kodi.tv")), 1f, 6);
+                      () -> launchApp("kodi", "https://kodi.tv")), 1f, 5);
                   add(rightArea, botCards, 1f, 2);
                   center.addView(rightArea, new LinearLayout.LayoutParams(0, -1, 1f));
 
@@ -597,8 +590,11 @@ jobs:
                   LinearLayout dock = box(false, false);
                   dock.setGravity(Gravity.CENTER);
                   dock.setPadding(0, dp(8), 0, 0);
-                  dock.addView(classicDockItem("Home", "⌂", () -> recreate()));
-                  dock.addView(classicDockItem("Apps", "▦", () -> show(null)));
+                  dock.addView(classicDockItem("Home", "⌂", () -> closeAppsLayer()));
+                  dock.addView(classicDockItem("Apps", "▦", () -> {
+                      prefs.edit().remove("cat_OTHER_CUSTOM").apply();
+                      show(null);
+                  }));
                   dock.addView(classicDockItem("Settings", "⚙", () -> openLauncherSettings()));
                   page.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
@@ -947,7 +943,23 @@ jobs:
                   refreshSlots();
                   applyBgTheme();
               }
-              @Override public void onBackPressed() { }
+
+              @Override public void onBackPressed() {
+                  if (appsOpen) {
+                      closeAppsLayer();
+                  }
+              }
+
+              @Override public boolean dispatchKeyEvent(KeyEvent event) {
+                  if (appsOpen && event.getAction() == KeyEvent.ACTION_DOWN) {
+                      int k = event.getKeyCode();
+                      if (k == KeyEvent.KEYCODE_BACK) {
+                          closeAppsLayer();
+                          return true;
+                      }
+                  }
+                  return super.dispatchKeyEvent(event);
+              }
 
               void open(Intent i) {
                   try { startActivity(i); }
@@ -1006,10 +1018,19 @@ jobs:
 
               Set<String> saved(String cat) { return new HashSet<>(prefs.getStringSet(prefKey(cat), new HashSet<String>())); }
               void save(String cat, Set<String> s) { prefs.edit().putStringSet(prefKey(cat), s).apply(); }
-              void close() { if (window != null) window.dismiss(); }
+
+              void closeAppsLayer() {
+                  appsOpen = false;
+                  if (appsLayer != null && outerRoot != null) {
+                      outerRoot.removeView(appsLayer);
+                      appsLayer = null;
+                  }
+              }
 
               void show(final String cat) {
-                  close();
+                  closeAppsLayer();
+                  currentAppsCat = cat;
+
                   final List<App> list = new ArrayList<>();
                   Set<String> s = cat == null ? saved("OTHER_CUSTOM") : saved(cat);
                   if (cat == null && s.isEmpty()) {
@@ -1026,146 +1047,85 @@ jobs:
                   final int[] page = { 0 };
 
                   FrameLayout rootOverlay = new FrameLayout(this);
-                  if (classicApps) {
-                      rootOverlay.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[] { 0xE6321B3A, 0xE6162447, 0xE60A1633 }));
-                  } else {
-                      rootOverlay.setBackgroundColor(Color.TRANSPARENT);
-                  }
-                  rootOverlay.setPadding(dp(24), dp(16), dp(24), dp(14));
+                  rootOverlay.setClickable(true);
+                  rootOverlay.setFocusable(false);
+                  rootOverlay.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors()));
+                  rootOverlay.setPadding(dp(24), dp(18), dp(24), dp(16));
 
                   LinearLayout pageShell = box(true, true);
                   rootOverlay.addView(pageShell, new FrameLayout.LayoutParams(-1, -1));
 
-                  if (classicApps) {
-                      LinearLayout topBar = box(false, false);
-                      topBar.setGravity(Gravity.CENTER_VERTICAL);
-                      topBar.setPadding(dp(14), dp(2), dp(14), dp(10));
-                      TextView netStatus = text("☁  No Data!", 15, Color.WHITE, false);
-                      topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
-                      TextClock topClock = new TextClock(this);
-                      topClock.setFormat12Hour("HH:mm");
-                      topClock.setFormat24Hour("HH:mm");
-                      topClock.setTextColor(Color.WHITE);
-                      topClock.setTextSize(16);
-                      topClock.setTypeface(Typeface.DEFAULT_BOLD);
-                      topBar.addView(topClock);
-                      pageShell.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
+                  LinearLayout topBar = box(false, false);
+                  topBar.setGravity(Gravity.CENTER_VERTICAL);
+                  topBar.setPadding(dp(12), dp(2), dp(12), dp(8));
+                  TextView netStatus = text("☁  No Data!", 14, Color.WHITE, false);
+                  topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                      TextView hint = text("Press <OK> 2 sec to Delete", 12, 0xFFCBD5E1, false);
-                      hint.setGravity(Gravity.END);
-                      hint.setPadding(0, 0, dp(36), dp(6));
-                      pageShell.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+                  if (!classicApps) {
+                      TextView title = text(cat == null ? "OTHER" : cat, 16, Color.WHITE, true);
+                      topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
                   }
+
+                  TextClock topClock = new TextClock(this);
+                  topClock.setFormat12Hour("HH:mm");
+                  topClock.setFormat24Hour("HH:mm");
+                  topClock.setTextColor(Color.WHITE);
+                  topClock.setTextSize(15);
+                  topClock.setTypeface(Typeface.DEFAULT_BOLD);
+                  topBar.addView(topClock);
+                  pageShell.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
+
+                  TextView hint = text("Press <OK> 2 sec to Delete", 12, 0xFFCBD5E1, false);
+                  hint.setGravity(Gravity.END);
+                  hint.setPadding(0, 0, dp(36), dp(6));
+                  pageShell.addView(hint, new LinearLayout.LayoutParams(-1, -2));
 
                   LinearLayout shell = box(true, true);
-                  if (classicApps) {
-                      shell.setPadding(dp(14), dp(10), dp(14), dp(10));
-                      shell.setBackgroundColor(Color.TRANSPARENT);
-                  } else {
-                      shell.setPadding(dp(20), dp(14), dp(20), dp(16));
-                      shell.setBackground(glassPanel(22, 0x66FFFFFF, 1));
-                  }
+                  shell.setPadding(dp(10), dp(6), dp(10), dp(6));
 
                   final TextView pageInfo = text("1 / " + totalPages, 13, 0xFFE8EEF8, false);
                   final Button prevBtn = new Button(this);
                   final Button nextBtn = new Button(this);
-                  final Button addBtn = new Button(this);
-                  final Button closeBtn = new Button(this);
-
-                  if (!classicApps) {
-                      LinearLayout header = box(false, false);
-                      header.setGravity(Gravity.CENTER_VERTICAL);
-                      header.setPadding(dp(6), 0, dp(6), dp(10));
-
-                      TextView title = text(cat == null ? "OTHER" : cat, 16, Color.WHITE, true);
-                      header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-
-                      pageInfo.setText("1 / " + totalPages + "  •  " + list.size());
-                      pageInfo.setPadding(dp(12), dp(4), dp(12), dp(4));
-                      pageInfo.setBackground(glassTile(false));
-                      header.addView(pageInfo);
-
-                      prevBtn.setText("◀");
-                      prevBtn.setTextColor(Color.WHITE);
-                      prevBtn.setBackground(glassTile(false));
-                      prevBtn.setFocusable(true);
-                      LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(dp(46), dp(36));
-                      prevLp.leftMargin = dp(8);
-                      header.addView(prevBtn, prevLp);
-
-                      nextBtn.setText("▶");
-                      nextBtn.setTextColor(Color.WHITE);
-                      nextBtn.setBackground(glassTile(false));
-                      nextBtn.setFocusable(true);
-                      LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(dp(46), dp(36));
-                      nextLp.leftMargin = dp(6);
-                      header.addView(nextBtn, nextLp);
-
-                      addBtn.setText("+");
-                      addBtn.setTextColor(Color.WHITE);
-                      addBtn.setBackground(glassTile(false));
-                      addBtn.setFocusable(true);
-                      addBtn.setOnClickListener(v -> choose(cat == null ? "OTHER_CUSTOM" : cat));
-                      LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(46), dp(36));
-                      addLp.leftMargin = dp(6);
-                      header.addView(addBtn, addLp);
-
-                      closeBtn.setText("✕");
-                      closeBtn.setTextColor(Color.WHITE);
-                      closeBtn.setBackground(glassTile(false));
-                      closeBtn.setFocusable(true);
-                      closeBtn.setOnClickListener(v -> close());
-                      LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(46), dp(36));
-                      closeLp.leftMargin = dp(6);
-                      header.addView(closeBtn, closeLp);
-
-                      shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
-                  }
 
                   LinearLayout gridRowWrap = box(false, true);
                   final LinearLayout gridBox = box(true, true);
                   gridRowWrap.addView(gridBox, new LinearLayout.LayoutParams(0, -1, 1f));
 
-                  if (classicApps) {
-                      LinearLayout pagerCol = box(true, false);
-                      pagerCol.setGravity(Gravity.CENTER);
-                      pagerCol.setPadding(dp(8), 0, 0, 0);
+                  LinearLayout pagerCol = box(true, false);
+                  pagerCol.setGravity(Gravity.CENTER);
+                  pagerCol.setPadding(dp(8), 0, 0, 0);
 
-                      prevBtn.setText("⌃");
-                      prevBtn.setTextColor(Color.WHITE);
-                      prevBtn.setBackgroundColor(Color.TRANSPARENT);
-                      prevBtn.setFocusable(true);
-                      pagerCol.addView(prevBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+                  prevBtn.setText("⌃");
+                  prevBtn.setTextColor(Color.WHITE);
+                  prevBtn.setBackgroundColor(Color.TRANSPARENT);
+                  prevBtn.setFocusable(true);
+                  pagerCol.addView(prevBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
-                      pageInfo.setGravity(Gravity.CENTER);
-                      pageInfo.setPadding(0, dp(4), 0, dp(4));
-                      pagerCol.addView(pageInfo, new LinearLayout.LayoutParams(-2, -2));
+                  pageInfo.setGravity(Gravity.CENTER);
+                  pageInfo.setPadding(0, dp(4), 0, dp(4));
+                  pagerCol.addView(pageInfo, new LinearLayout.LayoutParams(-2, -2));
 
-                      nextBtn.setText("⌄");
-                      nextBtn.setTextColor(Color.WHITE);
-                      nextBtn.setBackgroundColor(Color.TRANSPARENT);
-                      nextBtn.setFocusable(true);
-                      pagerCol.addView(nextBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
+                  nextBtn.setText("⌄");
+                  nextBtn.setTextColor(Color.WHITE);
+                  nextBtn.setBackgroundColor(Color.TRANSPARENT);
+                  nextBtn.setFocusable(true);
+                  pagerCol.addView(nextBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
-                      gridRowWrap.addView(pagerCol, new LinearLayout.LayoutParams(dp(48), -1));
-                  }
+                  gridRowWrap.addView(pagerCol, new LinearLayout.LayoutParams(dp(48), -1));
 
                   shell.addView(gridRowWrap, new LinearLayout.LayoutParams(-1, 0, 1f));
                   pageShell.addView(shell, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-                  if (classicApps) {
-                      LinearLayout dock = box(false, false);
-                      dock.setGravity(Gravity.CENTER);
-                      dock.setPadding(0, dp(8), 0, 0);
-                      dock.addView(classicDockItem("Home", "⌂", () -> close()));
-                      dock.addView(classicDockItem("Apps", "▦", () -> {
-                          prefs.edit().remove("cat_OTHER_CUSTOM").apply();
-                          show(null);
-                      }));
-                      dock.addView(classicDockItem("Settings", "⚙", () -> openLauncherSettings()));
-                      pageShell.addView(dock, new LinearLayout.LayoutParams(-1, -2));
-                  }
+                  LinearLayout dock = box(false, false);
+                  dock.setGravity(Gravity.CENTER);
+                  dock.setPadding(0, dp(8), 0, 0);
+                  dock.addView(classicDockItem("Home", "⌂", () -> closeAppsLayer()));
+                  dock.addView(classicDockItem("Apps", "▦", () -> {
+                      prefs.edit().remove("cat_OTHER_CUSTOM").apply();
+                      show(null);
+                  }));
+                  dock.addView(classicDockItem("Settings", "⚙", () -> openLauncherSettings()));
+                  pageShell.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
                   final View[] firstCellRef = new View[1];
                   final Runnable[] goPage = new Runnable[1];
@@ -1175,11 +1135,7 @@ jobs:
                       gridBox.removeAllViews();
                       firstCellRef[0] = null;
                       int start = page[0] * pageSize;
-                      if (classicApps) {
-                          pageInfo.setText((page[0] + 1) + "/" + totalPages);
-                      } else {
-                          pageInfo.setText((page[0] + 1) + " / " + totalPages + "  •  " + list.size());
-                      }
+                      pageInfo.setText((page[0] + 1) + "/" + totalPages);
 
                       prevBtn.setAlpha(page[0] > 0 ? 1f : 0.35f);
                       nextBtn.setAlpha(page[0] < totalPages - 1 ? 1f : 0.35f);
@@ -1191,7 +1147,7 @@ jobs:
                               int idx = start + r * cols + c;
                               if (idx < list.size()) {
                                   final App a = list.get(idx);
-                                  LinearLayout cell = box(classicApps ? false : true, true);
+                                  LinearLayout cell = box(false, true);
                                   cell.setGravity(Gravity.CENTER);
                                   cell.setFocusable(true);
                                   cell.setClickable(true);
@@ -1201,21 +1157,21 @@ jobs:
                                   ImageView img = new ImageView(MainActivity.this);
                                   img.setImageDrawable(a.icon);
                                   img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                                  cell.addView(img, new LinearLayout.LayoutParams(dp(classicApps ? 48 : 54), dp(classicApps ? 48 : 54)));
+                                  cell.addView(img, new LinearLayout.LayoutParams(dp(46), dp(46)));
 
-                                  TextView lbl = text(a.name, classicApps ? 13 : 12, Color.WHITE, true);
-                                  lbl.setGravity(classicApps ? Gravity.START : Gravity.CENTER);
+                                  TextView lbl = text(a.name, 13, Color.WHITE, true);
+                                  lbl.setGravity(Gravity.START);
                                   lbl.setSingleLine();
                                   lbl.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                                  lbl.setPadding(dp(classicApps ? 10 : 0), dp(classicApps ? 0 : 6), 0, 0);
-                                  cell.addView(lbl, new LinearLayout.LayoutParams(classicApps ? 0 : -1, -2, classicApps ? 1f : 0f));
+                                  lbl.setPadding(dp(10), 0, 0, 0);
+                                  cell.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1f));
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
                                       v.setBackground(glassTile(hasFocus));
                                       animateFocus(v, hasFocus, currentFocusScale(), img, null, null, null);
                                   });
                                   cell.setOnClickListener(v -> {
-                                      close();
+                                      closeAppsLayer();
                                       open(a.intent);
                                   });
                                   cell.setOnLongClickListener(v -> {
@@ -1288,39 +1244,9 @@ jobs:
 
                   renderPage[0].run();
 
-                  window = new AlertDialog.Builder(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
-                      .setView(rootOverlay)
-                      .setCancelable(true)
-                      .create();
-                  window.setOnKeyListener((dialog, keyCode, event) -> {
-                      if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-                      if (keyCode == KeyEvent.KEYCODE_BACK) {
-                          close();
-                          return true;
-                      }
-                      if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_CHANNEL_UP) {
-                          if (page[0] < totalPages - 1) { page[0]++; goPage[0].run(); }
-                          return true;
-                      }
-                      if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
-                          if (page[0] > 0) { page[0]--; goPage[0].run(); }
-                          return true;
-                      }
-                      return false;
-                  });
-                  window.show();
-                  if (window.getWindow() != null) {
-                      window.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                      window.getWindow().setDimAmount(0f);
-                      window.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                      window.getWindow().setLayout(-1, -1);
-                      View decor = window.getWindow().getDecorView();
-                      decor.setAlpha(0f);
-                      decor.setScaleX(0.96f);
-                      decor.setScaleY(0.96f);
-                      decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200)
-                          .setInterpolator(new DecelerateInterpolator()).start();
-                  }
+                  appsLayer = rootOverlay;
+                  appsOpen = true;
+                  outerRoot.addView(rootOverlay, new FrameLayout.LayoutParams(-1, -1));
                   gridBox.post(() -> {
                       if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
                   });
