@@ -44,7 +44,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 25; versionName '25.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 26; versionName '26.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -100,6 +100,10 @@ jobs:
               SharedPreferences prefs;
               AlertDialog window;
               ValueAnimator activePulse;
+
+              final TextView[] slotLabels = new TextView[8];
+              final ImageView[] slotIcons = new ImageView[8];
+              TextView rightSubLabel;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
@@ -238,77 +242,61 @@ jobs:
                   };
               }
 
-              Drawable flagDrawable(final int code) {
-                  return new Drawable() {
-                      @Override public void draw(Canvas canvas) {
-                          Rect r = getBounds();
-                          float cx = r.exactCenterX();
-                          float cy = r.exactCenterY();
-                          float rad = Math.min(r.width(), r.height()) * 0.5f;
+              App findAppByPkg(String pkg) {
+                  if (pkg == null || pkg.isEmpty()) return null;
+                  for (App a : apps) {
+                      if (pkg.equals(a.pkg)) return a;
+                  }
+                  return null;
+              }
 
-                          int save = canvas.save();
-                          Path clip = new Path();
-                          clip.addCircle(cx, cy, rad, Path.Direction.CW);
-                          canvas.clipPath(clip);
+              String slotTitle(int idx) {
+                  String pkg = prefs.getString("slot_" + idx, "");
+                  App a = findAppByPkg(pkg);
+                  return a != null ? a.name : "اختصار " + (idx + 1);
+              }
 
-                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          float left = cx - rad, top = cy - rad, right = cx + rad, bottom = cy + rad;
-
-                          if (code == 0) {
-                              p.setColor(0xFFE30A17); canvas.drawRect(left, top, right, bottom, p);
-                              p.setColor(Color.WHITE); canvas.drawCircle(cx - rad * 0.14f, cy, rad * 0.42f, p);
-                              p.setColor(0xFFE30A17); canvas.drawCircle(cx - rad * 0.03f, cy, rad * 0.33f, p);
-                              p.setColor(Color.WHITE); canvas.drawCircle(cx + rad * 0.36f, cy, rad * 0.12f, p);
-                          } else if (code == 1) {
-                              p.setColor(0xFF239F40); canvas.drawRect(left, top, right, top + rad * 0.67f, p);
-                              p.setColor(Color.WHITE); canvas.drawRect(left, top + rad * 0.67f, right, bottom - rad * 0.67f, p);
-                              p.setColor(0xFFDA0000); canvas.drawRect(left, bottom - rad * 0.67f, right, bottom, p);
-                              canvas.drawCircle(cx, cy, rad * 0.17f, p);
-                          } else if (code == 2) {
-                              p.setColor(0xFF007A5E); canvas.drawRect(left, top, left + rad * 0.67f, bottom, p);
-                              p.setColor(0xFFCE1126); canvas.drawRect(left + rad * 0.67f, top, right - rad * 0.67f, bottom, p);
-                              p.setColor(0xFFFCD116); canvas.drawRect(right - rad * 0.67f, top, right, bottom, p);
-                              canvas.drawCircle(cx, cy, rad * 0.2f, p);
-                          } else if (code == 3) {
-                              p.setColor(0xFFFF9933); canvas.drawRect(left, top, right, top + rad * 0.67f, p);
-                              p.setColor(Color.WHITE); canvas.drawRect(left, top + rad * 0.67f, right, bottom - rad * 0.67f, p);
-                              p.setColor(0xFF138808); canvas.drawRect(left, bottom - rad * 0.67f, right, bottom, p);
-                              p.setColor(0xFF000080); p.setStyle(Paint.Style.STROKE);
-                              p.setStrokeWidth(Math.max(2f, rad * 0.08f));
-                              canvas.drawCircle(cx, cy, rad * 0.22f, p);
-                              p.setStyle(Paint.Style.FILL);
-                          } else if (code == 4) {
-                              p.setColor(0xFF01411C); canvas.drawRect(left, top, right, bottom, p);
-                              p.setColor(Color.WHITE); canvas.drawRect(left, top, left + rad * 0.52f, bottom, p);
-                              canvas.drawCircle(cx + rad * 0.22f, cy, rad * 0.36f, p);
-                              p.setColor(0xFF01411C); canvas.drawCircle(cx + rad * 0.31f, cy - rad * 0.06f, rad * 0.29f, p);
-                              p.setColor(Color.WHITE); canvas.drawCircle(cx + rad * 0.44f, cy - rad * 0.14f, rad * 0.1f, p);
-                          } else if (code == 5) {
-                              p.setColor(0xFF000000); canvas.drawRect(left, top, left + rad * 0.67f, bottom, p);
-                              p.setColor(0xFFD32011); canvas.drawRect(left + rad * 0.67f, top, right - rad * 0.67f, bottom, p);
-                              p.setColor(0xFF007A36); canvas.drawRect(right - rad * 0.67f, top, right, bottom, p);
-                              p.setColor(Color.WHITE); p.setStyle(Paint.Style.STROKE);
-                              p.setStrokeWidth(Math.max(2f, rad * 0.07f));
-                              canvas.drawCircle(cx, cy, rad * 0.22f, p);
-                              p.setStyle(Paint.Style.FILL);
-                          } else if (code == 6) {
-                              p.setColor(0xFF0038A8); canvas.drawRect(left, top, right, cy, p);
-                              p.setColor(0xFFCE1126); canvas.drawRect(left, cy, right, bottom, p);
-                              Path tri = new Path();
-                              tri.moveTo(left, top); tri.lineTo(left, bottom); tri.lineTo(cx + rad * 0.15f, cy); tri.close();
-                              p.setColor(Color.WHITE); canvas.drawPath(tri, p);
-                              p.setColor(0xFFFCD116); canvas.drawCircle(left + rad * 0.42f, cy, rad * 0.16f, p);
-                          } else {
-                              p.setColor(0xFF006A4E); canvas.drawRect(left, top, right, bottom, p);
-                              p.setColor(0xFFF42A41); canvas.drawCircle(cx - rad * 0.08f, cy, rad * 0.44f, p);
-                          }
-
-                          canvas.restoreToCount(save);
+              void refreshSlots() {
+                  for (int i = 0; i < 8; i++) {
+                      ImageView img = slotIcons[i];
+                      if (img == null) continue;
+                      String pkg = prefs.getString("slot_" + i, "");
+                      App a = findAppByPkg(pkg);
+                      if (a != null && a.icon != null) {
+                          img.setImageDrawable(a.icon);
+                          img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                          img.setPadding(dp(8), dp(8), dp(8), dp(8));
+                      } else {
+                          img.setImageResource(android.R.drawable.ic_input_add);
+                          img.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+                          img.setPadding(dp(12), dp(12), dp(12), dp(12));
                       }
-                      @Override public void setAlpha(int alpha) {}
-                      @Override public void setColorFilter(ColorFilter colorFilter) {}
-                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-                  };
+                  }
+              }
+
+              void pickAppForSlot(final int idx) {
+                  if (apps.isEmpty()) {
+                      Toast.makeText(this, "لا توجد تطبيقات متاحة", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  String[] names = new String[apps.size()];
+                  for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).name;
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("اختر تطبيق للاختصار " + (idx + 1))
+                      .setItems(names, (d, which) -> {
+                          App chosen = apps.get(which);
+                          prefs.edit().putString("slot_" + idx, chosen.pkg).apply();
+                          refreshSlots();
+                          if (rightSubLabel != null) rightSubLabel.setText(chosen.name);
+                          Toast.makeText(this, "تم حفظ: " + chosen.name, Toast.LENGTH_SHORT).show();
+                      })
+                      .setNeutralButton("تفريغ", (d, which) -> {
+                          prefs.edit().remove("slot_" + idx).apply();
+                          refreshSlots();
+                          if (rightSubLabel != null) rightSubLabel.setText("اختصار " + (idx + 1));
+                      })
+                      .show();
               }
 
               FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt, boolean hideBadge) {
@@ -418,9 +406,11 @@ jobs:
                   return row;
               }
 
-              FrameLayout flagCircle(final String name, final int code, final TextView countryLabel) {
+              FrameLayout appShortcutTile(final int idx, final TextView subLabel) {
                   FrameLayout f = new FrameLayout(this);
                   f.setFocusable(true);
+                  f.setClickable(true);
+                  f.setLongClickable(true);
                   f.setPadding(dp(2), dp(2), dp(2), dp(2));
 
                   final View glow = new View(this);
@@ -429,35 +419,54 @@ jobs:
                   gl.setColor(0x33FFFFFF);
                   glow.setBackground(gl);
                   glow.setVisibility(View.INVISIBLE);
-                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(50), dp(50));
+                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(54), dp(54));
                   glp.gravity = Gravity.CENTER;
                   f.addView(glow, glp);
 
+                  final GradientDrawable tileBg = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                      new int[] { 0x33283556, 0x2210182C });
+                  tileBg.setCornerRadius(dp(14));
+                  tileBg.setStroke(dp(2), 0x66FFFFFF);
+
                   ImageView img = new ImageView(this);
-                  img.setImageDrawable(flagDrawable(code));
-                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(44), dp(44));
+                  img.setBackground(tileBg);
+                  img.setClipToOutline(true);
+                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(48), dp(48));
                   cp.gravity = Gravity.CENTER;
                   f.addView(img, cp);
+                  slotIcons[idx] = img;
 
                   final View ring = new View(this);
                   final GradientDrawable rg = new GradientDrawable();
-                  rg.setShape(GradientDrawable.OVAL);
-                  rg.setStroke(dp(2), 0xAAFFFFFF);
+                  rg.setCornerRadius(dp(14));
+                  rg.setStroke(dp(2), 0x00FFFFFF);
                   ring.setBackground(rg);
-                  FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(44), dp(44));
+                  FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(48), dp(48));
                   rlp.gravity = Gravity.CENTER;
                   f.addView(ring, rlp);
 
                   f.setOnFocusChangeListener((v, focus) -> {
-                      rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0xAAFFFFFF);
-                      if (focus && countryLabel != null) {
-                          countryLabel.setText(name);
-                          countryLabel.animate().alpha(0.3f).setDuration(80)
-                              .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
+                      rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0x00FFFFFF);
+                      tileBg.setStroke(dp(focus ? 2 : 1), focus ? 0xFFFFFFFF : 0x66FFFFFF);
+                      if (focus && subLabel != null) {
+                          subLabel.setText(slotTitle(idx));
+                          subLabel.animate().alpha(0.3f).setDuration(80)
+                              .withEndAction(() -> subLabel.animate().alpha(1f).setDuration(160).start()).start();
                       }
                       animateFocus(v, focus, 1.08f, img, glow, ring, null);
                   });
-                  f.setOnClickListener(v -> launchChannel(name));
+
+                  f.setOnClickListener(v -> {
+                      String pkg = prefs.getString("slot_" + idx, "");
+                      App a = findAppByPkg(pkg);
+                      if (a != null) open(a.intent);
+                      else pickAppForSlot(idx);
+                  });
+
+                  f.setOnLongClickListener(v -> {
+                      pickAppForSlot(idx);
+                      return true;
+                  });
                   return f;
               }
 
@@ -579,16 +588,18 @@ jobs:
                   date.setPadding(0, dp(2), 0, dp(6));
                   right.addView(date);
 
-                  TextView sub = text("Turkish", 11, 0xFFB0B0B0, false);
+                  TextView sub = text("اختصارات", 11, 0xFFB0B0B0, false);
                   sub.setGravity(Gravity.CENTER);
+                  sub.setSingleLine();
+                  sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
                   sub.setPadding(0, 0, 0, dp(4));
                   right.addView(sub);
+                  rightSubLabel = sub;
 
-                  String[] names = { "تركي", "إيراني", "أفريقي", "هندي", "باكستاني", "أفغاني", "فلبيني", "بنغالي" };
                   for (int i = 0; i < 8; i += 2) {
                       LinearLayout pair = box(false, false);
                       for (int j = i; j < i + 2; j++) {
-                          add(pair, flagCircle(names[j], j, sub), 1f, 3);
+                          add(pair, appShortcutTile(j, sub), 1f, 3);
                       }
                       add(right, pair, 1f, 2);
                   }
@@ -612,7 +623,11 @@ jobs:
                   super.onDestroy();
               }
 
-              @Override protected void onResume() { super.onResume(); load(); }
+              @Override protected void onResume() {
+                  super.onResume();
+                  load();
+                  refreshSlots();
+              }
               @Override public void onBackPressed() { }
 
               void open(Intent i) {
