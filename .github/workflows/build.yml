@@ -237,7 +237,7 @@ jobs:
 
                           Paint sky = new Paint(Paint.ANTI_ALIAS_FLAG);
                           sky.setShader(new LinearGradient(
-                              0, 0, 0, h * 0.62f,
+                              0f, 0f, 0f, h * 0.62f,
                               new int[] { 0xFF0F2942, 0xFF286DA8, 0xFF8EC5E8, 0xFFF3C69F },
                               new float[] { 0f, 0.45f, 0.82f, 1f },
                               Shader.TileMode.CLAMP
@@ -280,8 +280,9 @@ jobs:
 
                           Paint river = new Paint(Paint.ANTI_ALIAS_FLAG);
                           river.setShader(new LinearGradient(
-                              0, h * 0.60f, 0, h,
+                              0f, h * 0.60f, 0f, (float) h,
                               new int[] { 0xFF1E5F74, 0xFF133B5C, 0xFF0A192F },
+                              new float[] { 0f, 0.55f, 1f },
                               Shader.TileMode.CLAMP
                           ));
                           canvas.drawRect(0, h * 0.60f, w, h, river);
@@ -467,7 +468,7 @@ jobs:
 
                               Paint base = new Paint(Paint.ANTI_ALIAS_FLAG);
                               base.setShader(new LinearGradient(
-                                  0, 0, w, h,
+                                  0f, 0f, (float) w, (float) h,
                                   new int[] { 0xFF4A203A, 0xFF1E2D52, 0xFF0B1B3B },
                                   new float[] { 0f, 0.55f, 1f },
                                   Shader.TileMode.CLAMP
@@ -476,7 +477,7 @@ jobs:
 
                               Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
                               sheen.setShader(new LinearGradient(
-                                  w * 0.25f, 0, w * 0.9f, h * 0.75f,
+                                  w * 0.25f, 0f, w * 0.9f, h * 0.75f,
                                   new int[] { 0x38FFFFFF, 0x12FFFFFF, 0x00FFFFFF },
                                   new float[] { 0f, 0.45f, 1f },
                                   Shader.TileMode.CLAMP
@@ -647,7 +648,7 @@ jobs:
                       @Override public void draw(Canvas canvas) {
                           Rect r = getBounds();
                           Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          p.setShader(new LinearGradient(0, 0, r.width(), r.height(), c1, c2, Shader.TileMode.CLAMP));
+                          p.setShader(new LinearGradient(0f, 0f, (float) r.width(), (float) r.height(), c1, c2, Shader.TileMode.CLAMP));
                           canvas.drawRect(r, p);
                       }
                       @Override public void setAlpha(int alpha) {}
