@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 46; versionName '46.0-FOCUS-FX' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 47; versionName '47.0-FOCUS-FX-FIX' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -301,9 +301,9 @@ jobs:
                   stopViewAnim(viewSweepCbs, sweep);
                   final float fromX = -dp(95);
                   final float toX = dp(220);
+                  final float peakAlpha = (fx == 1) ? 0.65f : 0.45f;
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(fromX);
-                  float peakAlpha = (fx == 1) ? 0.65f : 0.45f;
                   sweep.setAlpha(peakAlpha);
                   Choreographer.FrameCallback cb = runForcedAnim(420L, true, p -> {
                       sweep.setTranslationX(fromX + (toX - fromX) * p);
