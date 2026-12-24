@@ -49,7 +49,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 36; versionName '36.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 37; versionName '37.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -97,6 +97,7 @@ jobs:
           import android.view.*;
           import android.view.animation.*;
           import android.widget.*;
+          import java.io.*;
           import java.util.*;
 
           public class MainActivity extends Activity {
@@ -112,9 +113,57 @@ jobs:
               String currentAppsCat = null;
               boolean appsOpen = false;
 
+              static final int REQ_PICK_BG = 101;
+              static final int REQ_PICK_POSTER = 102;
+              String pendingPosterKey = null;
+
+              static final String[] POSTER_KEYS = {
+                  "classic_netflix", "classic_youtube",
+                  "online_tv", "movies", "series", "sano",
+                  "arabic", "kurdish", "sport", "kids"
+              };
+              static final String[] POSTER_LABELS = {
+                  "كلاسيكي: NETFLIX", "كلاسيكي: YouTube",
+                  "حديث: ONLINE TV", "حديث: MOVIES", "حديث: SERIES", "حديث: Animi",
+                  "حديث: ARABIC", "حديث: KURDISH", "حديث: SPORT", "حديث: KIDS"
+              };
+
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
               int launcherStyle() { return prefs.getInt("launcher_style", 0); }
+
+              float uiScale() {
+                  int idx = prefs.getInt("ui_scale_idx", 2);
+                  if (idx == 0) return 0.85f;
+                  if (idx == 1) return 0.92f;
+                  if (idx == 3) return 1.08f;
+                  return 1.00f;
+              }
+
+              File customBgFile() { return new File(getFilesDir(), "custom_bg.jpg"); }
+
+              File posterFile(String key) { return new File(getFilesDir(), "poster_" + key + ".jpg"); }
+
+              Drawable loadFileDrawable(File f) {
+                  if (f == null || !f.exists()) return null;
+                  Bitmap bmp = BitmapFactory.decodeFile(f.getAbsolutePath());
+                  if (bmp == null) return null;
+                  return new BitmapDrawable(getResources(), bmp);
+              }
+
+              boolean copyUriToFile(Uri uri, File dst) {
+                  try (InputStream in = getContentResolver().openInputStream(uri);
+                       FileOutputStream out = new FileOutputStream(dst)) {
+                      if (in == null) return false;
+                      byte[] buf = new byte[8192];
+                      int n;
+                      while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                      out.flush();
+                      return dst.length() > 0;
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
 
               int[] currentBgColors() {
                   int theme = prefs.getInt("bg_theme", 3);
@@ -126,6 +175,10 @@ jobs:
 
               Drawable buildBackgroundDrawable() {
                   int theme = prefs.getInt("bg_theme", launcherStyle() == 1 ? 3 : 0);
+                  if (theme == 4) {
+                      Drawable picked = loadFileDrawable(customBgFile());
+                      if (picked != null) return picked;
+                  }
                   if (theme == 3) {
                       Drawable customBg = drawableByName("classic_bg");
                       if (customBg != null) return customBg;
@@ -171,6 +224,12 @@ jobs:
                       };
                   }
                   return new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors());
+              }
+
+              Drawable posterOrCustom(String key) {
+                  Drawable custom = loadFileDrawable(posterFile(key));
+                  if (custom != null) return custom;
+                  return drawableByName(key);
               }
 
               float currentFocusScale() {
@@ -377,20 +436,85 @@ jobs:
                       .show();
               }
 
+              void pickImageFromDevice(int reqCode) {
+                  Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                  i.setType("image/*");
+                  i.addCategory(Intent.CATEGORY_OPENABLE);
+                  try {
+                      startActivityForResult(Intent.createChooser(i, "اختر صورة"), reqCode);
+                  } catch (Exception e) {
+                      Toast.makeText(this, "تعذر فتح منتقي الصور", Toast.LENGTH_SHORT).show();
+                  }
+              }
+
+              @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  super.onActivityResult(requestCode, resultCode, data);
+                  if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+                  Uri uri = data.getData();
+
+                  if (requestCode == REQ_PICK_BG) {
+                      if (copyUriToFile(uri, customBgFile())) {
+                          prefs.edit().putInt("bg_theme", 4).apply();
+                          applyBgTheme();
+                          Toast.makeText(this, "تم تعيين الخلفية المخصصة", Toast.LENGTH_SHORT).show();
+                      } else {
+                          Toast.makeText(this, "تعذر حفظ صورة الخلفية", Toast.LENGTH_SHORT).show();
+                      }
+                  } else if (requestCode == REQ_PICK_POSTER && pendingPosterKey != null) {
+                      if (copyUriToFile(uri, posterFile(pendingPosterKey))) {
+                          Toast.makeText(this, "تم تحديث البوستر", Toast.LENGTH_SHORT).show();
+                          recreate();
+                      } else {
+                          Toast.makeText(this, "تعذر حفظ البوستر", Toast.LENGTH_SHORT).show();
+                      }
+                      pendingPosterKey = null;
+                  }
+              }
+
+              void openPosterPicker() {
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("اختر البوستر لتغييره")
+                      .setItems(POSTER_LABELS, (d, which) -> {
+                          final String key = POSTER_KEYS[which];
+                          final String label = POSTER_LABELS[which];
+                          new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle(label)
+                              .setItems(new String[] { "اختيار صورة من الجهاز", "استعادة البوستر الافتراضي" }, (d2, act) -> {
+                                  if (act == 0) {
+                                      pendingPosterKey = key;
+                                      pickImageFromDevice(REQ_PICK_POSTER);
+                                  } else {
+                                      File f = posterFile(key);
+                                      if (f.exists()) f.delete();
+                                      Toast.makeText(this, "تمت استعادة البوستر الافتراضي", Toast.LENGTH_SHORT).show();
+                                      recreate();
+                                  }
+                              })
+                              .show();
+                      })
+                      .setNegativeButton("رجوع", null)
+                      .show();
+              }
+
               void openLauncherSettings() {
                   final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي" };
-                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "خلفية DVB الأصلية" };
+                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "خلفية DVB الأصلية", "خلفية مخصصة من جهازي" };
+                  final String[] scaleNames = { "85% (صغير)", "92% (متوسط)", "100% (افتراضي)", "108% (كبير)" };
                   final String[] focusNames = { "قياسي", "مريح (تكبير أكبر)", "هادئ" };
 
                   int defaultBg = launcherStyle() == 1 ? 3 : 0;
                   String styleCurrent = styleNames[Math.max(0, Math.min(1, launcherStyle()))];
-                  String bgCurrent = bgNames[Math.max(0, Math.min(3, prefs.getInt("bg_theme", defaultBg)))];
+                  String bgCurrent = bgNames[Math.max(0, Math.min(4, prefs.getInt("bg_theme", defaultBg)))];
+                  String scaleCurrent = scaleNames[Math.max(0, Math.min(3, prefs.getInt("ui_scale_idx", 2)))];
                   String focusCurrent = focusNames[Math.max(0, Math.min(2, prefs.getInt("focus_mode", 0)))];
                   String badgeStatus = showPosterBadges() ? "مفعّلة" : "مخفية";
 
                   String[] items = {
                       "تغيير نمط الواجهة بالكامل (" + styleCurrent + ")",
                       "تغيير الخلفية (" + bgCurrent + ")",
+                      "إضافة خلفية من اختياري (من الجهاز)",
+                      "تغيير البوسترات ببوستر من اختياري",
+                      "التحكم بحجم الواجهة (" + scaleCurrent + ")",
                       "نمط التركيز والتصميم (" + focusCurrent + ")",
                       "إظهار/إخفاء شارات البوسترات (" + badgeStatus + ")",
                       "إدارة تطبيقات قائمة OTHER",
@@ -399,7 +523,7 @@ jobs:
                   };
 
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                      .setTitle("إعدادات اللانشر")
+                      .setTitle("إعدادات Launcher الكاملة")
                       .setItems(items, (d, which) -> {
                           if (which == 0) {
                               int cur = launcherStyle();
@@ -416,6 +540,11 @@ jobs:
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر خلفية اللانشر")
                                   .setSingleChoiceItems(bgNames, cur, (dialog, idx) -> {
+                                      if (idx == 4 && !customBgFile().exists()) {
+                                          dialog.dismiss();
+                                          pickImageFromDevice(REQ_PICK_BG);
+                                          return;
+                                      }
                                       prefs.edit().putInt("bg_theme", idx).apply();
                                       applyBgTheme();
                                       dialog.dismiss();
@@ -423,6 +552,20 @@ jobs:
                                   })
                                   .show();
                           } else if (which == 2) {
+                              pickImageFromDevice(REQ_PICK_BG);
+                          } else if (which == 3) {
+                              openPosterPicker();
+                          } else if (which == 4) {
+                              int cur = prefs.getInt("ui_scale_idx", 2);
+                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                  .setTitle("التحكم بحجم الواجهة")
+                                  .setSingleChoiceItems(scaleNames, cur, (dialog, idx) -> {
+                                      prefs.edit().putInt("ui_scale_idx", idx).apply();
+                                      dialog.dismiss();
+                                      recreate();
+                                  })
+                                  .show();
+                          } else if (which == 5) {
                               int cur = prefs.getInt("focus_mode", 0);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("نمط التصميم والتركيز")
@@ -432,19 +575,26 @@ jobs:
                                       openLauncherSettings();
                                   })
                                   .show();
-                          } else if (which == 3) {
+                          } else if (which == 6) {
                               boolean next = !showPosterBadges();
                               prefs.edit().putBoolean("show_badges", next).apply();
                               recreate();
-                          } else if (which == 4) {
+                          } else if (which == 7) {
                               choose("OTHER_CUSTOM");
-                          } else if (which == 5) {
+                          } else if (which == 8) {
                               prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                               Toast.makeText(this, "تم تفريغ قائمة OTHER", Toast.LENGTH_SHORT).show();
-                          } else if (which == 6) {
+                          } else if (which == 9) {
+                              File bg = customBgFile();
+                              if (bg.exists()) bg.delete();
+                              for (String k : POSTER_KEYS) {
+                                  File pf = posterFile(k);
+                                  if (pf.exists()) pf.delete();
+                              }
                               prefs.edit()
                                   .remove("launcher_style")
                                   .remove("bg_theme")
+                                  .remove("ui_scale_idx")
                                   .remove("focus_mode")
                                   .remove("show_badges")
                                   .remove("cat_OTHER_CUSTOM")
@@ -587,9 +737,13 @@ jobs:
 
                   FrameLayout frameWrap = new FrameLayout(this);
                   FrameLayout.LayoutParams wrapLp = new FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-                  wrapLp.topMargin = dp(26);
-                  wrapLp.bottomMargin = dp(20);
+                  wrapLp.topMargin = dp(48);
+                  wrapLp.bottomMargin = dp(44);
                   outer.addView(frameWrap, wrapLp);
+
+                  float sc = uiScale();
+                  frameWrap.setScaleX(sc);
+                  frameWrap.setScaleY(sc);
 
                   LinearLayout page = box(true, false);
                   frameWrap.addView(page, new FrameLayout.LayoutParams(-1, -1));
@@ -619,8 +773,10 @@ jobs:
                   add(leftCol, classicSideBtn("Other", "▦", 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
 
-                  Drawable moviesArt = drawableByName("movies");
-                  Drawable seriesArt = drawableByName("series");
+                  Drawable moviesArt = posterOrCustom("classic_netflix");
+                  if (moviesArt == null) moviesArt = drawableByName("movies");
+                  Drawable seriesArt = posterOrCustom("classic_youtube");
+                  if (seriesArt == null) seriesArt = drawableByName("series");
 
                   LinearLayout rightArea = box(true, false);
                   LinearLayout topCards = box(false, false);
@@ -648,7 +804,8 @@ jobs:
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                       show(null);
                   }));
-                  dock.addView(classicDockItem("Settings", "⚙", () -> openLauncherSettings()));
+                  dock.addView(classicDockItem("Launcher", "🎛", () -> openLauncherSettings()));
+                  dock.addView(classicDockItem("Settings", "⚙", () -> open(new Intent(Settings.ACTION_SETTINGS))));
                   page.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
                   installBtn.requestFocus();
@@ -883,6 +1040,10 @@ jobs:
                   root.setPadding(dp(26), dp(48), dp(26), dp(48));
                   outer.addView(root, rp);
 
+                  float sc = uiScale();
+                  root.setScaleX(sc);
+                  root.setScaleY(sc);
+
                   LinearLayout side = box(true, false);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
@@ -902,15 +1063,15 @@ jobs:
 
                   LinearLayout middle = box(true, true);
 
-                  Drawable onlineArt = drawableByName("online_tv");
-                  Drawable moviesArt = drawableByName("movies");
-                  Drawable seriesArt = drawableByName("series");
-                  Drawable animArt = drawableByName("sano");
+                  Drawable onlineArt = posterOrCustom("online_tv");
+                  Drawable moviesArt = posterOrCustom("movies");
+                  Drawable seriesArt = posterOrCustom("series");
+                  Drawable animArt = posterOrCustom("sano");
 
-                  Drawable arabicArt = drawableByName("arabic");
-                  Drawable kurdishArt = drawableByName("kurdish");
-                  Drawable sportArt = drawableByName("sport");
-                  Drawable kidsArt = drawableByName("kids");
+                  Drawable arabicArt = posterOrCustom("arabic");
+                  Drawable kurdishArt = posterOrCustom("kurdish");
+                  Drawable sportArt = posterOrCustom("sport");
+                  Drawable kidsArt = posterOrCustom("kids");
 
                   LinearLayout row1 = box(false, true);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
@@ -1177,7 +1338,8 @@ jobs:
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                       show(null);
                   }));
-                  dock.addView(classicDockItem("Settings", "⚙", () -> openLauncherSettings()));
+                  dock.addView(classicDockItem("Launcher", "🎛", () -> openLauncherSettings()));
+                  dock.addView(classicDockItem("Settings", "⚙", () -> open(new Intent(Settings.ACTION_SETTINGS))));
                   pageShell.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
                   final View[] firstCellRef = new View[1];
