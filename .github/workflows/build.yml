@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 41; versionName '41.0-ICONE' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 42; versionName '42.0-ICONE' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -358,6 +358,108 @@ jobs:
                   };
               }
 
+              Drawable gogoLogoDrawable() {
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          Rect r = getBounds();
+                          float w = r.width();
+                          float h = r.height();
+                          if (w <= 0 || h <= 0) return;
+
+                          Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          fill.setColor(Color.WHITE);
+                          canvas.drawRect(r, fill);
+
+                          Paint red = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          red.setColor(0xFFD61F26);
+                          float cx = r.exactCenterX() - w * 0.08f;
+                          float cy = r.exactCenterY();
+                          float rad = Math.min(w, h) * 0.34f;
+
+                          Path arrow = new Path();
+                          arrow.moveTo(cx - rad * 0.6f, cy - rad * 0.8f);
+                          arrow.lineTo(cx + rad * 0.95f, cy);
+                          arrow.lineTo(cx - rad * 0.6f, cy + rad * 0.8f);
+                          arrow.lineTo(cx - rad * 0.2f, cy);
+                          arrow.close();
+                          canvas.drawPath(arrow, red);
+
+                          Paint txt = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          txt.setColor(0xFFD61F26);
+                          txt.setTextSize(Math.max(18f, h * 0.24f));
+                          txt.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
+                          canvas.drawText("GOGO", r.left + w * 0.12f, r.bottom - h * 0.16f, txt);
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+                  };
+              }
+
+              Drawable iconeDvbIcon(int type) {
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          Rect r = getBounds();
+                          float w = r.width();
+                          float h = r.height();
+                          if (w <= 0 || h <= 0) return;
+
+                          float cx = r.exactCenterX();
+                          float cy = r.exactCenterY();
+                          float s = Math.min(w, h);
+
+                          Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          stroke.setColor(0xFFE2E8F0);
+                          stroke.setStyle(Paint.Style.STROKE);
+                          stroke.setStrokeWidth(Math.max(2f, s * 0.08f));
+                          stroke.setStrokeCap(Paint.Cap.ROUND);
+                          stroke.setStrokeJoin(Paint.Join.ROUND);
+
+                          Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          fill.setColor(0xFFE2E8F0);
+
+                          if (type == 0) {
+                              canvas.drawCircle(cx, cy, s * 0.24f, stroke);
+                              canvas.drawCircle(cx, cy, s * 0.09f, fill);
+                              for (int i = 0; i < 8; i++) {
+                                  double a = i * Math.PI / 4.0;
+                                  float x1 = cx + (float) (Math.cos(a) * s * 0.24f);
+                                  float y1 = cy + (float) (Math.sin(a) * s * 0.24f);
+                                  float x2 = cx + (float) (Math.cos(a) * s * 0.36f);
+                                  float y2 = cy + (float) (Math.sin(a) * s * 0.36f);
+                                  canvas.drawLine(x1, y1, x2, y2, stroke);
+                              }
+                          } else if (type == 1) {
+                              canvas.drawRoundRect(new RectF(cx - s * 0.38f, cy - s * 0.26f, cx + s * 0.38f, cy + s * 0.22f), s * 0.06f, s * 0.06f, stroke);
+                              canvas.drawLine(cx - s * 0.16f, cy + s * 0.34f, cx + s * 0.16f, cy + s * 0.34f, stroke);
+                              canvas.drawLine(cx - s * 0.12f, cy - s * 0.04f, cx + s * 0.14f, cy - s * 0.04f, stroke);
+                              canvas.drawLine(cx - s * 0.12f, cy + s * 0.08f, cx + s * 0.06f, cy + s * 0.08f, stroke);
+                          } else if (type == 2) {
+                              canvas.drawRoundRect(new RectF(cx - s * 0.22f, cy - s * 0.06f, cx + s * 0.22f, cy + s * 0.34f), s * 0.06f, s * 0.06f, stroke);
+                              canvas.drawArc(new RectF(cx - s * 0.14f, cy - s * 0.32f, cx + s * 0.14f, cy + s * 0.04f), 180f, 180f, false, stroke);
+                          } else if (type == 3) {
+                              canvas.drawLine(cx - s * 0.14f, cy - s * 0.28f, cx - s * 0.14f, cy + s * 0.28f, stroke);
+                              canvas.drawLine(cx - s * 0.26f, cy - s * 0.14f, cx - s * 0.14f, cy - s * 0.28f, stroke);
+                              canvas.drawLine(cx - s * 0.14f, cy - s * 0.28f, cx - s * 0.02f, cy - s * 0.14f, stroke);
+                              canvas.drawLine(cx + s * 0.14f, cy - s * 0.28f, cx + s * 0.14f, cy + s * 0.28f, stroke);
+                              canvas.drawLine(cx + s * 0.02f, cy + s * 0.14f, cx + s * 0.14f, cy + s * 0.28f, stroke);
+                              canvas.drawLine(cx + s * 0.14f, cy + s * 0.28f, cx + s * 0.26f, cy + s * 0.14f, stroke);
+                          } else if (type == 4) {
+                              canvas.drawArc(new RectF(cx - s * 0.28f, cy - s * 0.28f, cx + s * 0.28f, cy + s * 0.28f), 30f, 290f, false, stroke);
+                              canvas.drawLine(cx + s * 0.14f, cy - s * 0.28f, cx + s * 0.28f, cy - s * 0.14f, stroke);
+                          } else {
+                              for (int i = 0; i < 3; i++) {
+                                  float y = cy - s * 0.22f + i * s * 0.22f;
+                                  canvas.drawRoundRect(new RectF(cx - s * 0.30f, y - s * 0.07f, cx + s * 0.30f, y + s * 0.07f), s * 0.03f, s * 0.03f, fill);
+                              }
+                          }
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                  };
+              }
+
               Drawable classicSideIcon(int type) {
                   return new Drawable() {
                       @Override public void draw(Canvas canvas) {
@@ -455,8 +557,32 @@ jobs:
                   if (launcherStyle() == 3) {
                       Drawable d = drawableByName("icone_bg");
                       if (d != null) return d;
-                      return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                          new int[] { 0xFF111821, 0xFF0A0F16, 0xFF04070B });
+                      return new Drawable() {
+                          @Override public void draw(Canvas canvas) {
+                              int w = canvas.getWidth();
+                              int h = canvas.getHeight();
+                              if (w <= 0 || h <= 0) return;
+
+                              Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              bg.setShader(new LinearGradient(
+                                  0f, 0f, (float) w, (float) h,
+                                  new int[] { 0xFF141B22, 0xFF0D1318, 0xFF070B0F },
+                                  new float[] { 0f, 0.55f, 1f },
+                                  Shader.TileMode.CLAMP
+                              ));
+                              canvas.drawRect(0, 0, w, h, bg);
+
+                              Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              glow.setShader(new RadialGradient(
+                                  w * 0.75f, h * 0.35f, Math.max(w, h) * 0.45f,
+                                  0x442A3D4C, 0x00070B0F, Shader.TileMode.CLAMP
+                              ));
+                              canvas.drawRect(0, 0, w, h, glow);
+                          }
+                          @Override public void setAlpha(int alpha) {}
+                          @Override public void setColorFilter(ColorFilter colorFilter) {}
+                          @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+                      };
                   }
                   if (launcherStyle() == 2) {
                       Drawable d = drawableByName("style3_bg");
@@ -891,48 +1017,55 @@ jobs:
                       .show();
               }
 
-              View iconeTile(String title, String sub, String icon, int c1, int c2, boolean htmlYt, Drawable leadingIcon, Runnable run) {
+              View iconeTile(String title, String sub, Drawable iconDrawable, int c1, int c2, boolean htmlYt, Drawable fullArt, Runnable run) {
                   FrameLayout f = new FrameLayout(this);
                   f.setFocusable(true);
                   f.setClickable(true);
                   f.setClipChildren(true);
                   f.setOutlineProvider(new ViewOutlineProvider() {
                       @Override public void getOutline(View view, Outline outline) {
-                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(2));
                       }
                   });
                   f.setClipToOutline(true);
-                  f.setBackground(solidShape(c1, c2, 4, false));
+
+                  if (fullArt != null) {
+                      ImageView art = new ImageView(this);
+                      art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                      art.setImageDrawable(fullArt);
+                      f.addView(art, new FrameLayout.LayoutParams(-1, -1));
+                  } else {
+                      f.setBackground(solidShape(c1, c2, 2, false));
+                  }
 
                   final View border = new View(this);
-                  border.setBackground(borderShape(4, true));
+                  border.setBackground(borderShape(2, true));
                   border.setVisibility(View.INVISIBLE);
                   f.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
                   LinearLayout col = box(true, false);
-                  col.setPadding(dp(12), dp(8), dp(12), dp(8));
+                  col.setPadding(dp(10), dp(6), dp(10), dp(6));
 
-                  TextView tv = text(title, 15, Color.WHITE, false);
-                  tv.setSingleLine();
-                  if (htmlYt) tv.setText(Html.fromHtml("<font color='#FFFFFF'>You</font><font color='#FFE4E6'><b>Tube</b></font>"));
-                  col.addView(tv, new LinearLayout.LayoutParams(-2, -2));
+                  if (title != null && !title.isEmpty()) {
+                      TextView tv = text(title, 14, Color.WHITE, false);
+                      tv.setSingleLine();
+                      if (htmlYt) tv.setText(Html.fromHtml("<font color='#FFFFFF'>You</font><font color='#FFFFFF'><b>Tube</b></font>"));
+                      col.addView(tv, new LinearLayout.LayoutParams(-2, -2));
+                  }
 
                   LinearLayout bottom = box(false, false);
                   bottom.setGravity(Gravity.BOTTOM | Gravity.END);
 
                   if (sub != null && !sub.isEmpty()) {
-                      TextView st = text(sub, 12, 0xFFE2E8F0, true);
+                      TextView st = text(sub, 11, 0xFFE2E8F0, false);
                       st.setPadding(0, 0, dp(8), dp(2));
                       bottom.addView(st);
                   }
-                  if (leadingIcon != null) {
+                  if (iconDrawable != null) {
                       ImageView iv = new ImageView(this);
                       iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                      iv.setImageDrawable(leadingIcon);
+                      iv.setImageDrawable(iconDrawable);
                       bottom.addView(iv, new LinearLayout.LayoutParams(dp(42), dp(34)));
-                  } else if (icon != null && !icon.isEmpty()) {
-                      TextView ic = text(icon, 26, Color.WHITE, true);
-                      bottom.addView(ic);
                   }
 
                   col.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -946,14 +1079,60 @@ jobs:
                   return f;
               }
 
+              Drawable buildAllAppsPreviewDrawable() {
+                  final List<Drawable> icons = new ArrayList<>();
+                  for (App a : apps) {
+                      if (a.icon != null) icons.add(a.icon);
+                      if (icons.size() >= 18) break;
+                  }
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          int w = canvas.getWidth();
+                          int h = canvas.getHeight();
+                          if (w <= 0 || h <= 0) return;
+
+                          Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          bg.setShader(new LinearGradient(0f, 0f, (float) w, (float) h, 0xFF153B52, 0xFF0A1B27, Shader.TileMode.CLAMP));
+                          canvas.drawRect(0, 0, w, h, bg);
+
+                          int cols = 6;
+                          int rows = 3;
+                          float padX = w * 0.05f;
+                          float padY = h * 0.34f;
+                          float cellW = (w - padX * 2f) / cols;
+                          float cellH = (h - padY - h * 0.06f) / rows;
+                          int idx = 0;
+                          for (int r = 0; r < rows; r++) {
+                              for (int c = 0; c < cols; c++) {
+                                  if (idx >= icons.size()) break;
+                                  Drawable ic = icons.get(idx++);
+                                  int l = (int) (padX + c * cellW + cellW * 0.14f);
+                                  int t = (int) (padY + r * cellH + cellH * 0.10f);
+                                  int rgt = (int) (padX + (c + 1) * cellW - cellW * 0.14f);
+                                  int btm = (int) (padY + (r + 1) * cellH - cellH * 0.10f);
+                                  ic.setBounds(l, t, rgt, btm);
+                                  ic.draw(canvas);
+                              }
+                          }
+
+                          Paint shade = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          shade.setShader(new LinearGradient(0f, 0f, 0f, h * 0.55f, 0xAA07131C, 0x0007131C, Shader.TileMode.CLAMP));
+                          canvas.drawRect(0, 0, w, h * 0.55f, shade);
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+                  };
+              }
+
               void buildIconeLauncher(FrameLayout outer) {
                   int dm = getResources().getDisplayMetrics().widthPixels;
                   int targetW = Math.min(dp(1160), (int) (dm * 0.94f));
 
                   FrameLayout frameWrap = new FrameLayout(this);
                   FrameLayout.LayoutParams wrapLp = new FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-                  wrapLp.topMargin = dp(22);
-                  wrapLp.bottomMargin = dp(18);
+                  wrapLp.topMargin = dp(20);
+                  wrapLp.bottomMargin = dp(16);
                   outer.addView(frameWrap, wrapLp);
 
                   float sc = uiScale();
@@ -965,11 +1144,11 @@ jobs:
 
                   LinearLayout topBar = box(false, false);
                   topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setPadding(dp(8), 0, dp(8), dp(8));
+                  topBar.setPadding(dp(6), 0, dp(6), dp(6));
 
                   LinearLayout weatherBox = box(true, false);
                   weatherBox.addView(text("Baghdad  17°C  ☁", 21, Color.WHITE, false));
-                  weatherBox.addView(text("MODE ICONE  •  Ready", 10, 0xFF94A3B8, false));
+                  weatherBox.addView(text("Last Update : MODE ICONE", 10, 0xFF94A3B8, false));
                   topBar.addView(weatherBox, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock clock = new TextClock(this);
@@ -980,32 +1159,35 @@ jobs:
                   topBar.addView(clock);
                   page.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-                  page.addView(text("Apps", 16, 0xFFE2E8F0, false));
+                  page.addView(text("Apps", 15, 0xFFE2E8F0, false));
                   LinearLayout appsRow = box(false, false);
-                  View allAppsCard = iconeTile("All Apps", "", "▦", 0xFF0F2D46, 0xFF091B2B, false, null, () -> show(null));
-                  add(appsRow, allAppsCard, 1.35f, 4);
-                  add(appsRow, iconeTile("Market", "", "🛒", 0xFF7C3AED, 0xFF4C1D95, false, null, () -> store()), 1f, 4);
-                  add(appsRow, iconeTile("YouTube", "", "▶", 0xFFDC2626, 0xFF991B1B, true, null, () -> youtube()), 1f, 4);
-                  add(appsRow, iconeTile("GOGO", "GOGO", "", 0xFFE2E8F0, 0xFFCBD5E1, false, null, () -> launchChannel("البث المباشر")), 1f, 4);
-                  page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.25f));
+                  View allAppsCard = iconeTile("All Apps", "", null, 0xFF0F2D46, 0xFF091B2B, false, buildAllAppsPreviewDrawable(), () -> show(null));
+                  LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(dp(235), -1);
+                  allLp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                  appsRow.addView(allAppsCard, allLp);
 
-                  page.addView(text("DVB", 16, 0xFFE2E8F0, false));
+                  add(appsRow, iconeTile("Market", "", classicSideIcon(3), 0xFF7C3AED, 0xFF4C1D95, false, null, () -> store()), 1f, 4);
+                  add(appsRow, iconeTile("YouTube", "", classicSideIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, () -> youtube()), 1f, 4);
+                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchChannel("البث المباشر")), 1f, 4);
+                  page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.28f));
+
+                  page.addView(text("DVB", 15, 0xFFE2E8F0, false));
                   LinearLayout dvbRow = box(false, false);
-                  add(dvbRow, iconeTile("الاعدادات", "", "⚙", 0xFF334155, 0xFF1E293B, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
-                  add(dvbRow, iconeTile("Channel Editor", "", "📝", 0xFF334155, 0xFF1E293B, false, null, () -> launchChannel("البث المباشر")), 1f, 3);
-                  add(dvbRow, iconeTile("مشفر", "", "🔒", 0xFF334155, 0xFF1E293B, false, null, () -> launchGlide()), 1f, 3);
-                  add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", "⇅", 0xFF334155, 0xFF1E293B, false, null, () -> show("USB والملفات")), 1f, 3);
-                  add(dvbRow, iconeTile("تحميل السوفتوير", "", "↻", 0xFF334155, 0xFF1E293B, false, null, () -> openLauncherSettings()), 1f, 3);
-                  add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", "▤", 0xFF334155, 0xFF1E293B, false, null, () -> show("USB والملفات")), 1f, 3);
+                  add(dvbRow, iconeTile("الاعدادات", "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
+                  add(dvbRow, iconeTile("Channel Editor", "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1f, 3);
+                  add(dvbRow, iconeTile("مشفر", "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlide()), 1f, 3);
+                  add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1f, 3);
+                  add(dvbRow, iconeTile("تحميل السوفتوير", "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, () -> openLauncherSettings()), 1f, 3);
+                  add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1f, 3);
                   page.addView(dvbRow, new LinearLayout.LayoutParams(-1, 0, 1.05f));
 
-                  page.addView(text("Android", 15, 0xFFE2E8F0, false));
+                  page.addView(text("Android", 14, 0xFFE2E8F0, false));
                   LinearLayout androidRow = box(false, false);
-                  add(androidRow, iconeTile("الاعدادات", "", "", 0xFF1E293B, 0xFF0F172A, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
-                  add(androidRow, iconeTile("Launcher", "", "", 0xFF1E293B, 0xFF0F172A, false, null, () -> openLauncherSettings()), 1f, 3);
-                  add(androidRow, iconeTile("Google Play", "", "", 0xFF1E293B, 0xFF0F172A, false, playStoreLogoDrawable(), () -> store()), 1f, 3);
-                  add(androidRow, iconeTile("Power Mode", "", "", 0xFF1E293B, 0xFF0F172A, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
-                  page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.52f));
+                  add(androidRow, iconeTile("الاعدادات", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
+                  add(androidRow, iconeTile("Launcher", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> openLauncherSettings()), 1f, 3);
+                  add(androidRow, iconeTile("Google Play", "", playStoreLogoDrawable(), 0xFF1F2937, 0xFF111827, false, null, () -> store()), 1f, 3);
+                  add(androidRow, iconeTile("Power Mode", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
+                  page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.48f));
 
                   allAppsCard.requestFocus();
               }
