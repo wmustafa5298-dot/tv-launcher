@@ -49,7 +49,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 40; versionName '39.1' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 39; versionName '39.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -167,7 +167,7 @@ jobs:
                   }
               }
 
-              Drawable classicSideIconDrawable(final int kind) {
+              Drawable classicSideIconDrawable(final int kind, final int holeColor) {
                   return new Drawable() {
                       @Override public void draw(Canvas canvas) {
                           Rect r = getBounds();
@@ -221,7 +221,7 @@ jobs:
                               }
                               canvas.drawCircle(cx, cy, innerR, fill);
                               Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
-                              hole.setColor(0xFFD68910);
+                              hole.setColor(holeColor);
                               hole.setStyle(Paint.Style.FILL);
                               canvas.drawCircle(cx, cy, s * 0.12f, hole);
                           } else {
@@ -743,9 +743,9 @@ jobs:
                   row.setBackground(solidShape(c1, c2, 6, false));
 
                   ImageView ic = new ImageView(this);
-                  ic.setImageDrawable(classicSideIconDrawable(iconKind));
+                  ic.setImageDrawable(classicSideIconDrawable(iconKind, c2));
                   ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                  row.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
+                  row.addView(ic, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
                   TextView t = text(label, 13, Color.WHITE, true);
                   t.setSingleLine();
@@ -1679,7 +1679,7 @@ jobs:
               }
           }
           EOF
-      - run: gradle :app:assembleDebug --stacktrace
+      - run: gradle :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: shashti-apk
