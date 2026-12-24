@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 47; versionName '47.0-FOCUS-FX-FIX' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 48; versionName '48.0-FOCUS-FX-FIX' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -293,7 +293,7 @@ jobs:
 
               void playForcedSweep(final View sweep) {
                   if (sweep == null) return;
-                  int fx = animEffectIdx();
+                  final int fx = animEffectIdx();
                   if (fx == 4) {
                       sweep.setVisibility(View.INVISIBLE);
                       return;
@@ -305,10 +305,16 @@ jobs:
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(fromX);
                   sweep.setAlpha(peakAlpha);
-                  Choreographer.FrameCallback cb = runForcedAnim(420L, true, p -> {
-                      sweep.setTranslationX(fromX + (toX - fromX) * p);
-                      sweep.setAlpha(peakAlpha * (1f - p));
-                  }, () -> sweep.setVisibility(View.INVISIBLE));
+                  Choreographer.FrameCallback cb = runForcedAnim(420L, true, new AnimStep() {
+                      @Override public void onProgress(float p) {
+                          sweep.setTranslationX(fromX + (toX - fromX) * p);
+                          sweep.setAlpha(peakAlpha * (1f - p));
+                      }
+                  }, new Runnable() {
+                      @Override public void run() {
+                          sweep.setVisibility(View.INVISIBLE);
+                      }
+                  });
                   viewSweepCbs.put(sweep, cb);
               }
 
@@ -360,14 +366,18 @@ jobs:
                   }
 
                   long dur = focus ? (fx == 2 ? 230L : 185L) : 145L;
-                  Choreographer.FrameCallback cb = runForcedAnim(dur, true, p -> {
-                      float curve = p;
-                      if (focus && fx == 2) {
-                          curve = p + (float) Math.sin(p * Math.PI) * 0.18f;
+                  final float finalTargetScale = targetScale;
+                  final float finalTargetLift = targetLift;
+                  Choreographer.FrameCallback cb = runForcedAnim(dur, true, new AnimStep() {
+                      @Override public void onProgress(float p) {
+                          float curve = p;
+                          if (focus && fx == 2) {
+                              curve = p + (float) Math.sin(p * Math.PI) * 0.18f;
+                          }
+                          v.setScaleX(startScaleX + (finalTargetScale - startScaleX) * curve);
+                          v.setScaleY(startScaleY + (finalTargetScale - startScaleY) * curve);
+                          v.setTranslationY(startLift + (finalTargetLift - startLift) * curve);
                       }
-                      v.setScaleX(startScaleX + (targetScale - startScaleX) * curve);
-                      v.setScaleY(startScaleY + (targetScale - startScaleY) * curve);
-                      v.setTranslationY(startLift + (targetLift - startLift) * curve);
                   }, null);
                   viewScaleCbs.put(v, cb);
               }
@@ -384,15 +394,19 @@ jobs:
                   v.setTranslationX(fromX);
                   v.setScaleX(fromScale);
                   v.setScaleY(fromScale);
-                  v.postDelayed(() -> {
-                      if (isFinishing() || isDestroyed()) return;
-                      runForcedAnim(durationMs, true, p -> {
-                          v.setAlpha(p);
-                          v.setTranslationX(fromX * (1f - p));
-                          float s = fromScale + (1f - fromScale) * p;
-                          v.setScaleX(s);
-                          v.setScaleY(s);
-                      }, null);
+                  v.postDelayed(new Runnable() {
+                      @Override public void run() {
+                          if (isFinishing() || isDestroyed()) return;
+                          runForcedAnim(durationMs, true, new AnimStep() {
+                              @Override public void onProgress(float p) {
+                                  v.setAlpha(p);
+                                  v.setTranslationX(fromX * (1f - p));
+                                  float s = fromScale + (1f - fromScale) * p;
+                                  v.setScaleX(s);
+                                  v.setScaleY(s);
+                              }
+                          }, null);
+                      }
                   }, delayMs);
               }
 
