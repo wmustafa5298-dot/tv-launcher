@@ -15,22 +15,23 @@ jobs:
       - name: Create project
         run: |
           mkdir -p app/src/main/java/com/shashti/tv app/src/main/res/drawable
+          ls -la assets || true
           copy_asset() {
             local base="$1"
-            if [ -f "assets/${base}.png" ]; then
-              cp "assets/${base}.png" "app/src/main/res/drawable/${base}.png"
-            elif [ -f "assets/${base}.jpg" ]; then
-              cp "assets/${base}.jpg" "app/src/main/res/drawable/${base}.jpg"
-            elif [ -f "assets/${base}.webp" ]; then
-              cp "assets/${base}.webp" "app/src/main/res/drawable/${base}.webp"
+            local found=""
+            for f in assets/${base}.png assets/${base}.jpg assets/${base}.jpeg assets/${base}.webp; do
+              if [ -f "$f" ]; then found="$f"; break; fi
+            done
+            if [ -z "$found" ]; then
+              found=$(find assets -maxdepth 1 -type f -iname "${base}*" | head -n 1 || true)
+            fi
+            if [ -n "$found" ]; then
+              ext="${found##*.}"
+              ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
+              cp "$found" "app/src/main/res/drawable/${base}.${ext}"
+              echo "Copied $found -> drawable/${base}.${ext}"
             else
-              for f in assets/${base}*; do
-                if [ -f "$f" ]; then
-                  ext="${f##*.}"
-                  cp "$f" "app/src/main/res/drawable/${base}.${ext}"
-                  break
-                fi
-              done
+              echo "MISSING asset for: $base"
             fi
           }
 
@@ -53,7 +54,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 19; versionName '19.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 20; versionName '20.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -150,10 +151,14 @@ jobs:
               }
 
               LinearLayout box(boolean vertical) {
+                  return box(vertical, false);
+              }
+
+              LinearLayout box(boolean vertical, boolean clip) {
                   LinearLayout l = new LinearLayout(this);
                   l.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-                  l.setClipChildren(false);
-                  l.setClipToPadding(false);
+                  l.setClipChildren(clip);
+                  l.setClipToPadding(clip);
                   return l;
               }
 
@@ -167,7 +172,7 @@ jobs:
               void startPulse(final View glow, final View border) {
                   if (activePulse != null) activePulse.cancel();
                   if (glow == null) return;
-                  activePulse = ValueAnimator.ofFloat(0.25f, 0.7f);
+                  activePulse = ValueAnimator.ofFloat(0.18f, 0.5f);
                   activePulse.setDuration(750);
                   activePulse.setRepeatMode(ValueAnimator.REVERSE);
                   activePulse.setRepeatCount(ValueAnimator.INFINITE);
@@ -175,7 +180,7 @@ jobs:
                   activePulse.addUpdateListener(anim -> {
                       float val = (Float) anim.getAnimatedValue();
                       glow.setAlpha(val);
-                      if (border != null) border.setAlpha(0.8f + (val * 0.2f));
+                      if (border != null) border.setAlpha(0.85f + (val * 0.15f));
                   });
                   activePulse.start();
               }
@@ -184,12 +189,12 @@ jobs:
                   if (sweep == null) return;
                   sweep.animate().cancel();
                   sweep.setVisibility(View.VISIBLE);
-                  sweep.setTranslationX(-dp(120));
-                  sweep.setAlpha(0.45f);
+                  sweep.setTranslationX(-dp(90));
+                  sweep.setAlpha(0.35f);
                   sweep.animate()
-                      .translationX(dp(220))
+                      .translationX(dp(180))
                       .alpha(0f)
-                      .setDuration(480)
+                      .setDuration(420)
                       .setInterpolator(new DecelerateInterpolator())
                       .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
                       .start();
@@ -197,17 +202,18 @@ jobs:
 
               void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
                   v.animate().cancel();
-                  v.setTranslationZ(focus ? dp(8) : 0);
+                  v.setTranslationZ(0f);
                   v.animate()
                       .scaleX(focus ? scaleTo : 1f)
                       .scaleY(focus ? scaleTo : 1f)
-                      .setDuration(focus ? 200 : 150)
-                      .setInterpolator(focus ? new OvershootInterpolator(1.2f) : new DecelerateInterpolator())
+                      .setDuration(focus ? 180 : 140)
+                      .setInterpolator(new DecelerateInterpolator())
                       .start();
 
                   if (art != null) {
                       art.animate().cancel();
-                      art.animate().translationX(0f).translationY(0f).setDuration(150).start();
+                      art.setTranslationX(0f);
+                      art.setTranslationY(0f);
                   }
 
                   if (focus) {
@@ -233,9 +239,8 @@ jobs:
                   return new Drawable() {
                       @Override public void draw(Canvas canvas) {
                           Rect r = getBounds();
-                          int w = r.width(), h = r.height();
                           Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          p.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
+                          p.setShader(new LinearGradient(0, 0, r.width(), r.height(), c1, c2, Shader.TileMode.CLAMP));
                           canvas.drawRect(r, p);
                       }
                       @Override public void setAlpha(int alpha) {}
@@ -321,6 +326,12 @@ jobs:
                   FrameLayout f = new FrameLayout(this);
                   f.setClipChildren(true);
                   f.setClipToPadding(true);
+                  f.setOutlineProvider(new ViewOutlineProvider() {
+                      @Override public void getOutline(View view, Outline outline) {
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                      }
+                  });
+                  f.setClipToOutline(true);
                   f.setFocusable(true);
 
                   final ImageView art = new ImageView(this);
@@ -329,18 +340,18 @@ jobs:
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
 
                   final View glow = new View(this);
-                  glow.setBackgroundColor(0x22FFFFFF);
+                  glow.setBackgroundColor(0x1CFFFFFF);
                   glow.setVisibility(View.INVISIBLE);
                   f.addView(glow, new FrameLayout.LayoutParams(-1, -1));
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  f.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
 
                   final View focusBorder = new View(this);
-                  focusBorder.setBackground(borderShape(2, true));
+                  focusBorder.setBackground(borderShape(4, true));
                   focusBorder.setVisibility(View.INVISIBLE);
                   f.addView(focusBorder, new FrameLayout.LayoutParams(-1, -1));
 
@@ -380,13 +391,13 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.04f, art, glow, focusBorder, sweep));
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.025f, art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> show(key));
                   return f;
               }
 
               LinearLayout sideItem(String label, String icon, int color, Runnable run) {
-                  LinearLayout row = box(false);
+                  LinearLayout row = box(false, false);
                   row.setGravity(Gravity.CENTER_VERTICAL);
                   row.setPadding(dp(6), dp(4), dp(6), dp(4));
                   row.setFocusable(true);
@@ -405,7 +416,7 @@ jobs:
 
                   row.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
-                      animateFocus(v, f, 1.06f, ic, null, null, null);
+                      animateFocus(v, f, 1.04f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -448,7 +459,7 @@ jobs:
                           countryLabel.animate().alpha(0.3f).setDuration(80)
                               .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
                       }
-                      animateFocus(v, focus, 1.12f, img, glow, ring, null);
+                      animateFocus(v, focus, 1.08f, img, glow, ring, null);
                   });
                   f.setOnClickListener(v -> show(name));
                   return f;
@@ -458,21 +469,27 @@ jobs:
                   FrameLayout boxTile = new FrameLayout(this);
                   boxTile.setFocusable(true);
                   boxTile.setClipChildren(true);
-                  boxTile.setBackground(solidShape(a, b, 3, false));
+                  boxTile.setOutlineProvider(new ViewOutlineProvider() {
+                      @Override public void getOutline(View view, Outline outline) {
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                      }
+                  });
+                  boxTile.setClipToOutline(true);
+                  boxTile.setBackground(solidShape(a, b, 4, false));
 
                   final View glow = new View(this);
-                  glow.setBackgroundColor(0x22FFFFFF);
+                  glow.setBackgroundColor(0x1CFFFFFF);
                   glow.setVisibility(View.INVISIBLE);
                   boxTile.addView(glow, new FrameLayout.LayoutParams(-1, -1));
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
+                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
 
                   final View border = new View(this);
-                  border.setBackground(borderShape(3, true));
+                  border.setBackground(borderShape(4, true));
                   border.setVisibility(View.INVISIBLE);
                   boxTile.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
@@ -481,7 +498,7 @@ jobs:
                   t.setGravity(Gravity.CENTER);
                   boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.05f, t, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.03f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -494,13 +511,13 @@ jobs:
                   outer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                       new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E }));
 
-                  LinearLayout root = box(false);
+                  LinearLayout root = box(false, false);
                   FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-1, -1);
                   rp.gravity = Gravity.CENTER;
                   root.setPadding(dp(26), dp(48), dp(26), dp(48));
                   outer.addView(root, rp);
 
-                  LinearLayout side = box(true);
+                  LinearLayout side = box(true, false);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
                       sideItem("Installation", "⚙", 0xFF4CAF50, () -> store()),
@@ -516,7 +533,7 @@ jobs:
                   }
                   root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
 
-                  LinearLayout middle = box(true);
+                  LinearLayout middle = box(true, true);
 
                   Drawable onlineArt = drawableByName("online_tv");
                   Drawable moviesArt = drawableByName("movies");
@@ -527,7 +544,7 @@ jobs:
                   Drawable sportArt = drawableByName("sport");
                   Drawable kidsArt = drawableByName("kids");
 
-                  LinearLayout row1 = box(false);
+                  LinearLayout row1 = box(false, true);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, moviesArt != null), 1f, 4);
@@ -535,14 +552,14 @@ jobs:
                   add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
-                  LinearLayout row2 = box(false);
+                  LinearLayout row2 = box(false, true);
                   add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, false, arabicArt, arabicArt != null), 1f, 4);
                   add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, false, kurdishArt, kurdishArt != null), 1f, 4);
                   add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, false, sportArt, sportArt != null), 1f, 4);
                   add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, false, kidsArt, kidsArt != null), 1f, 4);
                   add(middle, row2, 1.25f, 2);
 
-                  LinearLayout row3 = box(false);
+                  LinearLayout row3 = box(false, true);
                   add(row3, bottomTile("Instagram", 0xFFD81B60, 0xFF8E24AA, Color.WHITE, false, () -> launchApp("instagram", "https://www.instagram.com")), 1f, 4);
                   add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
                   add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> store()), 1f, 4);
@@ -551,7 +568,7 @@ jobs:
                   add(middle, row3, 0.9f, 2);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
 
-                  LinearLayout right = box(true);
+                  LinearLayout right = box(true, false);
                   right.setPadding(dp(10), dp(4), 0, 0);
 
                   TextClock clock = new TextClock(this);
@@ -577,7 +594,7 @@ jobs:
 
                   String[] names = { "تركي", "إيراني", "أفريقي", "هندي", "باكستاني", "أفغاني", "فلبيني", "بنغالي" };
                   for (int i = 0; i < 8; i += 2) {
-                      LinearLayout pair = box(false);
+                      LinearLayout pair = box(false, false);
                       for (int j = i; j < i + 2; j++) {
                           add(pair, flagCircle(names[j], j, sub), 1f, 3);
                       }
@@ -649,7 +666,7 @@ jobs:
                   rootOverlay.setBackgroundColor(Color.TRANSPARENT);
                   rootOverlay.setPadding(dp(28), dp(28), dp(28), dp(28));
 
-                  LinearLayout shell = box(true);
+                  LinearLayout shell = box(true, true);
                   shell.setPadding(dp(20), dp(14), dp(20), dp(16));
                   shell.setBackground(glassPanel(22, 0x66FFFFFF, 1));
                   FrameLayout.LayoutParams shellLp = new FrameLayout.LayoutParams(
@@ -659,7 +676,7 @@ jobs:
                   );
                   rootOverlay.addView(shell, shellLp);
 
-                  LinearLayout header = box(false);
+                  LinearLayout header = box(false, false);
                   header.setGravity(Gravity.CENTER_VERTICAL);
                   header.setPadding(dp(6), 0, dp(6), dp(10));
 
@@ -713,7 +730,7 @@ jobs:
 
                   shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
-                  final LinearLayout gridBox = box(true);
+                  final LinearLayout gridBox = box(true, true);
                   shell.addView(gridBox, new LinearLayout.LayoutParams(-1, -2));
 
                   final View[] firstCellRef = new View[1];
@@ -731,12 +748,12 @@ jobs:
 
                       View[][] cells = new View[rows][cols];
                       for (int r = 0; r < rows; r++) {
-                          LinearLayout row = box(false);
+                          LinearLayout row = box(false, true);
                           for (int c = 0; c < cols; c++) {
                               int idx = start + r * cols + c;
                               if (idx < list.size()) {
                                   final App a = list.get(idx);
-                                  LinearLayout cell = box(true);
+                                  LinearLayout cell = box(true, true);
                                   cell.setGravity(Gravity.CENTER);
                                   cell.setFocusable(true);
                                   cell.setClickable(true);
@@ -757,7 +774,7 @@ jobs:
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
                                       v.setBackground(glassTile(hasFocus));
-                                      animateFocus(v, hasFocus, 1.05f, img, null, null, null);
+                                      animateFocus(v, hasFocus, 1.03f, img, null, null, null);
                                   });
                                   cell.setOnClickListener(v -> {
                                       close();
