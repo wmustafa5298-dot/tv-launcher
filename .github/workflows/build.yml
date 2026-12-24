@@ -24,6 +24,7 @@ jobs:
             if [ -n "$found" ]; then
               ext="${found##*.}"
               ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
+              rm -f app/src/main/res/drawable/${base}.*
               cp "$found" "app/src/main/res/drawable/${base}.${ext}"
             fi
           }
@@ -43,7 +44,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 23; versionName '23.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 25; versionName '25.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -380,7 +381,14 @@ jobs:
                   }
 
                   f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.025f, art, glow, focusBorder, sweep));
-                  f.setOnClickListener(v -> show(key));
+                  f.setOnClickListener(v -> {
+                      if ("البث المباشر".equals(key) || "عربي".equals(key) || "كردي".equals(key)
+                          || "رياضة".equals(key) || "أطفال".equals(key)) {
+                          launchChannel(key);
+                      } else {
+                          show(key);
+                      }
+                  });
                   return f;
               }
 
@@ -449,7 +457,7 @@ jobs:
                       }
                       animateFocus(v, focus, 1.08f, img, glow, ring, null);
                   });
-                  f.setOnClickListener(v -> show(name));
+                  f.setOnClickListener(v -> launchChannel(name));
                   return f;
               }
 
@@ -509,7 +517,7 @@ jobs:
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
                       sideItem("Installation", "⚙", 0xFF4CAF50, () -> store()),
-                      sideItem("Channel", "📺", 0xFFD81B60, () -> show("البث المباشر")),
+                      sideItem("Channel", "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
                       sideItem("Settings", "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
                       sideItem("USB", "⏏", 0xFF1E88E5, () -> show("USB والملفات")),
                       sideItem("Network", "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
@@ -610,6 +618,22 @@ jobs:
               void open(Intent i) {
                   try { startActivity(i); }
                   catch (Exception e) { Toast.makeText(this, "تعذر الفتح", Toast.LENGTH_SHORT).show(); }
+              }
+
+              void launchChannel(String fallbackCat) {
+                  String[] hints = { "glide", "dvb", "sat", "tvinput", "livetv", "tuner", "channel", "dtv", "iptv" };
+                  for (String h : hints) {
+                      for (App a : apps) {
+                          String p = a.pkg == null ? "" : a.pkg.toLowerCase(Locale.ROOT);
+                          String n = a.name == null ? "" : a.name.toLowerCase(Locale.ROOT);
+                          if (p.contains(h) || n.contains(h)) {
+                              open(a.intent);
+                              return;
+                          }
+                      }
+                  }
+                  if (fallbackCat != null) show(fallbackCat);
+                  else Toast.makeText(this, "تطبيق Glide غير مثبت", Toast.LENGTH_SHORT).show();
               }
 
               void launchApp(String keyword, String fallbackUrl) {
