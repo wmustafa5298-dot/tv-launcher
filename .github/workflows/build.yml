@@ -39,6 +39,7 @@ jobs:
           copy_asset "kids"
           copy_asset "classic_bg"
           copy_asset "style3_bg"
+          copy_asset "icone_bg"
           copy_asset "preview_banner"
 
           cat > settings.gradle <<'EOF'
@@ -51,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 40; versionName '40.0-3' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 41; versionName '41.0-ICONE' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -451,6 +452,12 @@ jobs:
                       Drawable picked = loadFileDrawable(customBgFile());
                       if (picked != null) return picked;
                   }
+                  if (launcherStyle() == 3) {
+                      Drawable d = drawableByName("icone_bg");
+                      if (d != null) return d;
+                      return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                          new int[] { 0xFF111821, 0xFF0A0F16, 0xFF04070B });
+                  }
                   if (launcherStyle() == 2) {
                       Drawable d = drawableByName("style3_bg");
                       if (d != null) return d;
@@ -775,13 +782,13 @@ jobs:
               }
 
               void openLauncherSettings() {
-                  final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي", "نمط شاشتي 3 (Main Menu)" };
+                  final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي", "نمط شاشتي 3 (Main Menu)", "MODE ICONE" };
                   final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "خلفية DVB الأصلية", "خلفية مخصصة من جهازي" };
                   final String[] scaleNames = { "85% (صغير)", "92% (متوسط)", "100% (افتراضي)", "108% (كبير)" };
                   final String[] focusNames = { "قياسي", "مريح (تكبير أكبر)", "هادئ" };
 
                   int defaultBg = launcherStyle() == 1 ? 3 : 0;
-                  String styleCurrent = styleNames[Math.max(0, Math.min(2, launcherStyle()))];
+                  String styleCurrent = styleNames[Math.max(0, Math.min(3, launcherStyle()))];
                   String bgCurrent = bgNames[Math.max(0, Math.min(4, prefs.getInt("bg_theme", defaultBg)))];
                   String scaleCurrent = scaleNames[Math.max(0, Math.min(3, prefs.getInt("ui_scale_idx", 2)))];
                   String focusCurrent = focusNames[Math.max(0, Math.min(2, prefs.getInt("focus_mode", 0)))];
@@ -804,7 +811,7 @@ jobs:
                       .setTitle("إعدادات Launcher الكاملة")
                       .setItems(items, (d, which) -> {
                           if (which == 0) {
-                              int cur = Math.max(0, Math.min(2, launcherStyle()));
+                              int cur = Math.max(0, Math.min(3, launcherStyle()));
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر نمط اللانشر")
                                   .setSingleChoiceItems(styleNames, cur, (dialog, idx) -> {
@@ -884,115 +891,123 @@ jobs:
                       .show();
               }
 
-              View thirdMenuRow(String label, String icon, Runnable run) {
-                  LinearLayout row = box(false, false);
-                  row.setGravity(Gravity.CENTER_VERTICAL);
-                  row.setFocusable(true);
-                  row.setClickable(true);
-                  row.setPadding(dp(11), dp(7), dp(9), dp(7));
+              View iconeTile(String title, String sub, String icon, int c1, int c2, boolean htmlYt, Drawable leadingIcon, Runnable run) {
+                  FrameLayout f = new FrameLayout(this);
+                  f.setFocusable(true);
+                  f.setClickable(true);
+                  f.setClipChildren(true);
+                  f.setOutlineProvider(new ViewOutlineProvider() {
+                      @Override public void getOutline(View view, Outline outline) {
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                      }
+                  });
+                  f.setClipToOutline(true);
+                  f.setBackground(solidShape(c1, c2, 4, false));
 
-                  TextView ic = text(icon, 13, Color.WHITE, true);
-                  row.addView(ic, new LinearLayout.LayoutParams(dp(24), -2));
+                  final View border = new View(this);
+                  border.setBackground(borderShape(4, true));
+                  border.setVisibility(View.INVISIBLE);
+                  f.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
-                  TextView tv = text(label, 13, Color.WHITE, true);
-                  row.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+                  LinearLayout col = box(true, false);
+                  col.setPadding(dp(12), dp(8), dp(12), dp(8));
 
-                  TextView ar = text(">", 12, 0xFF94A3B8, true);
-                  row.addView(ar);
+                  TextView tv = text(title, 15, Color.WHITE, false);
+                  tv.setSingleLine();
+                  if (htmlYt) tv.setText(Html.fromHtml("<font color='#FFFFFF'>You</font><font color='#FFE4E6'><b>Tube</b></font>"));
+                  col.addView(tv, new LinearLayout.LayoutParams(-2, -2));
 
-                  row.setOnFocusChangeListener((v, f) -> v.setBackground(f ? solidShape(0xFF0284C7, 0xFF0369A1, 4, true) : null));
-                  row.setOnClickListener(v -> run.run());
-                  return row;
+                  LinearLayout bottom = box(false, false);
+                  bottom.setGravity(Gravity.BOTTOM | Gravity.END);
+
+                  if (sub != null && !sub.isEmpty()) {
+                      TextView st = text(sub, 12, 0xFFE2E8F0, true);
+                      st.setPadding(0, 0, dp(8), dp(2));
+                      bottom.addView(st);
+                  }
+                  if (leadingIcon != null) {
+                      ImageView iv = new ImageView(this);
+                      iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                      iv.setImageDrawable(leadingIcon);
+                      bottom.addView(iv, new LinearLayout.LayoutParams(dp(42), dp(34)));
+                  } else if (icon != null && !icon.isEmpty()) {
+                      TextView ic = text(icon, 26, Color.WHITE, true);
+                      bottom.addView(ic);
+                  }
+
+                  col.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  f.addView(col, new FrameLayout.LayoutParams(-1, -1));
+
+                  f.setOnFocusChangeListener((v, focus) -> {
+                      border.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
+                      animateFocus(v, focus, 1.035f, col, null, border, null);
+                  });
+                  f.setOnClickListener(v -> run.run());
+                  return f;
               }
 
-              void buildThirdLauncher(FrameLayout outer) {
+              void buildIconeLauncher(FrameLayout outer) {
                   int dm = getResources().getDisplayMetrics().widthPixels;
-                  int targetW = Math.min(dp(1120), (int) (dm * 0.94f));
+                  int targetW = Math.min(dp(1160), (int) (dm * 0.94f));
 
                   FrameLayout frameWrap = new FrameLayout(this);
                   FrameLayout.LayoutParams wrapLp = new FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-                  wrapLp.topMargin = dp(20);
-                  wrapLp.bottomMargin = dp(20);
+                  wrapLp.topMargin = dp(22);
+                  wrapLp.bottomMargin = dp(18);
                   outer.addView(frameWrap, wrapLp);
 
                   float sc = uiScale();
                   frameWrap.setScaleX(sc);
                   frameWrap.setScaleY(sc);
 
-                  LinearLayout root = box(false, false);
-                  frameWrap.addView(root, new FrameLayout.LayoutParams(-1, -1));
+                  LinearLayout page = box(true, false);
+                  frameWrap.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
-                  LinearLayout left = box(true, false);
-                  left.setBackground(solidShape(0xDF12161D, 0xFF0D1016, 8, false));
-                  left.setPadding(dp(8), dp(10), dp(8), dp(10));
+                  LinearLayout topBar = box(false, false);
+                  topBar.setGravity(Gravity.CENTER_VERTICAL);
+                  topBar.setPadding(dp(8), 0, dp(8), dp(8));
 
-                  TextView title = text("Main Menu", 19, Color.WHITE, true);
-                  title.setPadding(dp(10), 0, 0, dp(6));
-                  left.addView(title);
+                  LinearLayout weatherBox = box(true, false);
+                  weatherBox.addView(text("Baghdad  17°C  ☁", 21, Color.WHITE, false));
+                  weatherBox.addView(text("MODE ICONE  •  Ready", 10, 0xFF94A3B8, false));
+                  topBar.addView(weatherBox, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                  View first = thirdMenuRow("Installation", "📡", () -> store());
-                  left.addView(first);
-                  left.addView(thirdMenuRow("Settings", "⚙", () -> open(new Intent(Settings.ACTION_SETTINGS))));
-                  left.addView(thirdMenuRow("Applications", "▦", () -> show(null)));
-                  left.addView(thirdMenuRow("Channel", "📺", () -> launchChannel("البث المباشر")));
-                  left.addView(thirdMenuRow("Media", "▶", () -> launchApp("kodi", "https://kodi.tv")));
-                  left.addView(thirdMenuRow("Network", "📶", () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS))));
-                  left.addView(thirdMenuRow("Update", "🎛", () -> openLauncherSettings()));
-                  left.addView(thirdMenuRow("Other", "+", () -> openLauncherSettings()));
+                  TextClock clock = new TextClock(this);
+                  clock.setFormat12Hour("HH:mm");
+                  clock.setFormat24Hour("HH:mm");
+                  clock.setTextColor(Color.WHITE);
+                  clock.setTextSize(23);
+                  topBar.addView(clock);
+                  page.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-                  TextView statsBar = text(buildSystemStatsText(), 10, 0xFFCBD5E1, true);
-                  statsBar.setBackground(solidShape(0x991E293B, 0x990F172A, 5, false));
-                  statsBar.setPadding(dp(8), dp(6), dp(8), dp(6));
-                  LinearLayout.LayoutParams stLp = new LinearLayout.LayoutParams(-1, -2);
-                  stLp.topMargin = dp(10);
-                  left.addView(statsBar, stLp);
+                  page.addView(text("Apps", 16, 0xFFE2E8F0, false));
+                  LinearLayout appsRow = box(false, false);
+                  View allAppsCard = iconeTile("All Apps", "", "▦", 0xFF0F2D46, 0xFF091B2B, false, null, () -> show(null));
+                  add(appsRow, allAppsCard, 1.35f, 4);
+                  add(appsRow, iconeTile("Market", "", "🛒", 0xFF7C3AED, 0xFF4C1D95, false, null, () -> store()), 1f, 4);
+                  add(appsRow, iconeTile("YouTube", "", "▶", 0xFFDC2626, 0xFF991B1B, true, null, () -> youtube()), 1f, 4);
+                  add(appsRow, iconeTile("GOGO", "GOGO", "", 0xFFE2E8F0, 0xFFCBD5E1, false, null, () -> launchChannel("البث المباشر")), 1f, 4);
+                  page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.25f));
 
-                  LinearLayout.LayoutParams lpL = new LinearLayout.LayoutParams(dp(295), -1);
-                  lpL.rightMargin = dp(14);
-                  root.addView(left, lpL);
+                  page.addView(text("DVB", 16, 0xFFE2E8F0, false));
+                  LinearLayout dvbRow = box(false, false);
+                  add(dvbRow, iconeTile("الاعدادات", "", "⚙", 0xFF334155, 0xFF1E293B, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
+                  add(dvbRow, iconeTile("Channel Editor", "", "📝", 0xFF334155, 0xFF1E293B, false, null, () -> launchChannel("البث المباشر")), 1f, 3);
+                  add(dvbRow, iconeTile("مشفر", "", "🔒", 0xFF334155, 0xFF1E293B, false, null, () -> launchGlide()), 1f, 3);
+                  add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", "⇅", 0xFF334155, 0xFF1E293B, false, null, () -> show("USB والملفات")), 1f, 3);
+                  add(dvbRow, iconeTile("تحميل السوفتوير", "", "↻", 0xFF334155, 0xFF1E293B, false, null, () -> openLauncherSettings()), 1f, 3);
+                  add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", "▤", 0xFF334155, 0xFF1E293B, false, null, () -> show("USB والملفات")), 1f, 3);
+                  page.addView(dvbRow, new LinearLayout.LayoutParams(-1, 0, 1.05f));
 
-                  LinearLayout right = box(true, false);
+                  page.addView(text("Android", 15, 0xFFE2E8F0, false));
+                  LinearLayout androidRow = box(false, false);
+                  add(androidRow, iconeTile("الاعدادات", "", "", 0xFF1E293B, 0xFF0F172A, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
+                  add(androidRow, iconeTile("Launcher", "", "", 0xFF1E293B, 0xFF0F172A, false, null, () -> openLauncherSettings()), 1f, 3);
+                  add(androidRow, iconeTile("Google Play", "", "", 0xFF1E293B, 0xFF0F172A, false, playStoreLogoDrawable(), () -> store()), 1f, 3);
+                  add(androidRow, iconeTile("Power Mode", "", "", 0xFF1E293B, 0xFF0F172A, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
+                  page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.52f));
 
-                  FrameLayout prev = new FrameLayout(this);
-                  prev.setOutlineProvider(new ViewOutlineProvider() {
-                      @Override public void getOutline(View view, Outline outline) {
-                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(8));
-                      }
-                  });
-                  prev.setClipToOutline(true);
-                  Drawable banner = drawableByName("preview_banner");
-                  if (banner != null) {
-                      ImageView iv = new ImageView(this);
-                      iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                      iv.setImageDrawable(banner);
-                      prev.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-                  } else {
-                      ImageView iv = new ImageView(this);
-                      iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                      iv.setImageDrawable(nature4kPreviewDrawable());
-                      prev.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-                  }
-                  TextView pl = text("Iraq, Baghdad  12.7°C  •  4K HDR", 13, Color.WHITE, true);
-                  pl.setBackgroundColor(0x88000000);
-                  pl.setPadding(dp(10), dp(4), dp(10), dp(4));
-                  prev.addView(pl, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
-                  add(right, prev, 1.55f, 3);
-
-                  LinearLayout g1 = box(false, false);
-                  add(g1, classicCard("YouTube", "▶", 0xFFDC2626, 0xFF991B1B, Color.WHITE, true, null, null, () -> youtube()), 1f, 3);
-                  add(g1, classicCard("Dates+", "D+", 0xFFF59E0B, 0xFFB45309, Color.WHITE, false, null, null, () -> show(null)), 1f, 3);
-                  add(g1, classicCard("Chrome", "◎", 0xFF0284C7, 0xFF0369A1, Color.WHITE, false, null, null, () -> launchApp("chrome", "https://www.google.com")), 1f, 3);
-                  add(right, g1, 0.48f, 2);
-
-                  LinearLayout g2 = box(false, false);
-                  add(g2, classicCard("Weather", "☁", 0xFF10B981, 0xFF047857, Color.WHITE, false, null, null, () -> open(new Intent(Settings.ACTION_DATE_SETTINGS))), 1f, 3);
-                  add(g2, classicCard("AppStore", "↓", 0xFF22C55E, 0xFF15803D, Color.WHITE, false, null, null, () -> show(null)), 1f, 3);
-                  add(g2, classicCard("Google Play", "▶", 0xFF2563EB, 0xFF1D4ED8, Color.WHITE, false, null, playStoreLogoDrawable(), () -> store()), 1f, 3);
-                  add(right, g2, 0.48f, 2);
-
-                  root.addView(right, new LinearLayout.LayoutParams(0, -1, 1f));
-                  outer.addView(frameWrap, new FrameLayout.LayoutParams(-1, -1));
-                  first.requestFocus();
+                  allAppsCard.requestFocus();
               }
 
               View classicSideBtn(String label, Drawable iconDrawable, int c1, int c2, Runnable run) {
@@ -1430,8 +1445,8 @@ jobs:
                       setContentView(outer);
                       return;
                   }
-                  if (launcherStyle() == 2) {
-                      buildThirdLauncher(outer);
+                  if (launcherStyle() == 3) {
+                      buildIconeLauncher(outer);
                       setContentView(outer);
                       return;
                   }
