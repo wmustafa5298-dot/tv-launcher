@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 43; versionName '43.0-ICONE' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 44; versionName '44.0-ICONE-BIND' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -138,6 +138,15 @@ jobs:
                   "حديث: ARABIC", "حديث: KURDISH", "حديث: SPORT", "حديث: KIDS"
               };
 
+              static final String[] CARD_KEYS = {
+                  "البث المباشر", "أفلام", "مسلسلات", "رسوم متحركة",
+                  "عربي", "كردي", "رياضة", "أطفال"
+              };
+              static final String[] CARD_LABELS = {
+                  "ONLINE TV (البث المباشر)", "MOVIES (أفلام)", "SERIES (مسلسلات)", "Animi (رسوم متحركة)",
+                  "ARABIC (عربي)", "KURDISH (كردي)", "SPORT (رياضة)", "KIDS (أطفال)"
+              };
+
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
               int launcherStyle() { return prefs.getInt("launcher_style", 0); }
@@ -173,6 +182,43 @@ jobs:
                   } catch (Exception e) {
                       return false;
                   }
+              }
+
+              String cardPrefKey(String key) { return "card_app_" + key; }
+
+              App findBoundAppForCard(String key) {
+                  String pkg = prefs.getString(cardPrefKey(key), "");
+                  return findAppByPkg(pkg);
+              }
+
+              void pickAppForCard(final String key, final String label) {
+                  if (apps.isEmpty()) {
+                      Toast.makeText(this, "لا توجد تطبيقات متاحة", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  String[] names = new String[apps.size()];
+                  for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).name;
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("تخصيص تطبيق لـ " + label)
+                      .setItems(names, (d, which) -> {
+                          App chosen = apps.get(which);
+                          prefs.edit().putString(cardPrefKey(key), chosen.pkg).apply();
+                          Toast.makeText(this, "تم ربط " + label + " بـ: " + chosen.name, Toast.LENGTH_SHORT).show();
+                      })
+                      .setNeutralButton("إلغاء التخصيص", (d, which) -> {
+                          prefs.edit().remove(cardPrefKey(key)).apply();
+                          Toast.makeText(this, "تم إلغاء تخصيص " + label, Toast.LENGTH_SHORT).show();
+                      })
+                      .show();
+              }
+
+              void openCardBindPicker() {
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("تخصيص تطبيق لكل بوستر (النمط الحديث)")
+                      .setItems(CARD_LABELS, (d, which) -> pickAppForCard(CARD_KEYS[which], CARD_LABELS[which]))
+                      .setNegativeButton("رجوع", null)
+                      .show();
               }
 
               Drawable playStoreLogoDrawable() {
@@ -829,6 +875,7 @@ jobs:
 
                   String[] items = {
                       "تغيير نمط الواجهة بالكامل (" + styleCurrent + ")",
+                      "تخصيص تطبيق لكل بوستر (النمط الحديث)",
                       "تغيير الخلفية (" + bgCurrent + ")",
                       "إضافة خلفية من اختياري (من الجهاز)",
                       "تغيير البوسترات ببوستر من اختياري",
@@ -854,6 +901,8 @@ jobs:
                                   })
                                   .show();
                           } else if (which == 1) {
+                              openCardBindPicker();
+                          } else if (which == 2) {
                               int cur = prefs.getInt("bg_theme", defaultBg);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر خلفية اللانشر")
@@ -869,11 +918,11 @@ jobs:
                                       openLauncherSettings();
                                   })
                                   .show();
-                          } else if (which == 2) {
-                              pickImageFromDevice(REQ_PICK_BG);
                           } else if (which == 3) {
-                              openPosterPicker();
+                              pickImageFromDevice(REQ_PICK_BG);
                           } else if (which == 4) {
+                              openPosterPicker();
+                          } else if (which == 5) {
                               int cur = prefs.getInt("ui_scale_idx", 2);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("التحكم بحجم الواجهة")
@@ -883,7 +932,7 @@ jobs:
                                       recreate();
                                   })
                                   .show();
-                          } else if (which == 5) {
+                          } else if (which == 6) {
                               int cur = prefs.getInt("focus_mode", 0);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("نمط التصميم والتركيز")
@@ -893,30 +942,31 @@ jobs:
                                       openLauncherSettings();
                                   })
                                   .show();
-                          } else if (which == 6) {
+                          } else if (which == 7) {
                               boolean next = !showPosterBadges();
                               prefs.edit().putBoolean("show_badges", next).apply();
                               recreate();
-                          } else if (which == 7) {
-                              choose("OTHER_CUSTOM");
                           } else if (which == 8) {
+                              choose("OTHER_CUSTOM");
+                          } else if (which == 9) {
                               prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                               Toast.makeText(this, "تم تفريغ قائمة OTHER", Toast.LENGTH_SHORT).show();
-                          } else if (which == 9) {
+                          } else if (which == 10) {
                               File bg = customBgFile();
                               if (bg.exists()) bg.delete();
                               for (String k : POSTER_KEYS) {
                                   File pf = posterFile(k);
                                   if (pf.exists()) pf.delete();
                               }
-                              prefs.edit()
+                              SharedPreferences.Editor ed = prefs.edit()
                                   .remove("launcher_style")
                                   .remove("bg_theme")
                                   .remove("ui_scale_idx")
                                   .remove("focus_mode")
                                   .remove("show_badges")
-                                  .remove("cat_OTHER_CUSTOM")
-                                  .apply();
+                                  .remove("cat_OTHER_CUSTOM");
+                              for (String ck : CARD_KEYS) ed.remove(cardPrefKey(ck));
+                              ed.apply();
                               recreate();
                           }
                       })
@@ -952,7 +1002,7 @@ jobs:
                   f.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
                   LinearLayout col = box(true, false);
-                  col.setPadding(dp(10), dp(6), dp(10), dp(6));
+                  col.setPadding(dp(10), dp(5), dp(10), dp(5));
 
                   if (title != null && !title.isEmpty()) {
                       TextView tv = text(title, 14, Color.WHITE, false);
@@ -973,7 +1023,7 @@ jobs:
                       ImageView iv = new ImageView(this);
                       iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                       iv.setImageDrawable(iconDrawable);
-                      bottom.addView(iv, new LinearLayout.LayoutParams(dp(42), dp(34)));
+                      bottom.addView(iv, new LinearLayout.LayoutParams(dp(48), dp(30)));
                   }
 
                   col.addView(bottom, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1046,11 +1096,11 @@ jobs:
               void buildIconeLauncher(FrameLayout outer) {
                   outer.setBackground(buildBackgroundDrawable());
                   int dm = getResources().getDisplayMetrics().widthPixels;
-                  int targetW = Math.min(dp(1160), (int) (dm * 0.94f));
+                  int targetW = Math.min(dp(1180), (int) (dm * 0.95f));
 
                   FrameLayout frameWrap = new FrameLayout(this);
                   FrameLayout.LayoutParams wrapLp = new FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-                  wrapLp.topMargin = dp(20);
+                  wrapLp.topMargin = dp(18);
                   wrapLp.bottomMargin = dp(16);
                   outer.addView(frameWrap, wrapLp);
 
@@ -1081,24 +1131,24 @@ jobs:
                   page.addView(text("Apps", 15, 0xFFE2E8F0, false));
                   LinearLayout appsRow = box(false, false);
                   View allAppsCard = iconeTile("All Apps", "", null, 0xFF0F2D46, 0xFF091B2B, false, buildAllAppsPreviewDrawable(), () -> show(null));
-                  LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(dp(235), -1);
-                  allLp.setMargins(dp(4), dp(4), dp(4), dp(4));
+                  LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(dp(230), -1);
+                  allLp.setMargins(dp(4), dp(3), dp(4), dp(3));
                   appsRow.addView(allAppsCard, allLp);
 
-                  add(appsRow, iconeTile("Market", "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, () -> store()), 1f, 4);
-                  add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, () -> youtube()), 1f, 4);
-                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchChannel("البث المباشر")), 1f, 4);
-                  page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.28f));
+                  add(appsRow, iconeTile("Market", "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, () -> store()), 1.18f, 3);
+                  add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, () -> youtube()), 1.18f, 3);
+                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchChannel("البث المباشر")), 1.18f, 3);
+                  page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.62f));
 
                   page.addView(text("DVB", 15, 0xFFE2E8F0, false));
                   LinearLayout dvbRow = box(false, false);
-                  add(dvbRow, iconeTile("الاعدادات", "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
-                  add(dvbRow, iconeTile("Channel Editor", "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1f, 3);
-                  add(dvbRow, iconeTile("مشفر", "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlide()), 1f, 3);
-                  add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1f, 3);
-                  add(dvbRow, iconeTile("تحميل السوفتوير", "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, () -> openLauncherSettings()), 1f, 3);
-                  add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1f, 3);
-                  page.addView(dvbRow, new LinearLayout.LayoutParams(-1, 0, 1.05f));
+                  add(dvbRow, iconeTile("الاعدادات", "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1.15f, 3);
+                  add(dvbRow, iconeTile("Channel Editor", "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1.15f, 3);
+                  add(dvbRow, iconeTile("مشفر", "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlide()), 1.15f, 3);
+                  add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
+                  add(dvbRow, iconeTile("تحميل السوفتوير", "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, () -> openLauncherSettings()), 1.15f, 3);
+                  add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
+                  page.addView(dvbRow, new LinearLayout.LayoutParams(-1, 0, 1.42f));
 
                   page.addView(text("Android", 14, 0xFFE2E8F0, false));
                   LinearLayout androidRow = box(false, false);
@@ -1106,7 +1156,7 @@ jobs:
                   add(androidRow, iconeTile("Launcher", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> openLauncherSettings()), 1f, 3);
                   add(androidRow, iconeTile("Google Play", "", playStoreLogoDrawable(), 0xFF1F2937, 0xFF111827, false, null, () -> store()), 1f, 3);
                   add(androidRow, iconeTile("Power Mode", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
-                  page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.48f));
+                  page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.34f));
 
                   allAppsCard.requestFocus();
               }
@@ -1328,6 +1378,7 @@ jobs:
                   FrameLayout f = new FrameLayout(this);
                   f.setClipChildren(true);
                   f.setClipToPadding(true);
+                  f.setLongClickable(true);
                   f.setOutlineProvider(new ViewOutlineProvider() {
                       @Override public void getOutline(View view, Outline outline) {
                           outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
@@ -1395,12 +1446,16 @@ jobs:
 
                   f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, currentFocusScale(), art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> {
-                      if ("البث المباشر".equals(key) || "عربي".equals(key) || "كردي".equals(key)
-                          || "رياضة".equals(key) || "أطفال".equals(key)) {
-                          launchChannel(key);
-                      } else {
-                          show(key);
+                      App bound = findBoundAppForCard(key);
+                      if (bound != null) {
+                          open(bound.intent);
+                          return;
                       }
+                      pickAppForCard(key, label);
+                  });
+                  f.setOnLongClickListener(v -> {
+                      pickAppForCard(key, label);
+                      return true;
                   });
                   return f;
               }
