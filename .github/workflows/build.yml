@@ -48,7 +48,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 30; versionName '30.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 31; versionName '31.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -108,8 +108,32 @@ jobs:
               final TextView[] slotLabels = new TextView[8];
               final ImageView[] slotIcons = new ImageView[8];
               TextView rightSubLabel;
+              FrameLayout outerRoot;
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
+
+              int[] currentBgColors() {
+                  int theme = prefs.getInt("bg_theme", 0);
+                  if (theme == 1) return new int[] { 0xFF1C1C24, 0xFF0E1018, 0xFF06070C };
+                  if (theme == 2) return new int[] { 0xFF0D3B36, 0xFF081F2C, 0xFF040D14 };
+                  return new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E };
+              }
+
+              float currentFocusScale() {
+                  int mode = prefs.getInt("focus_mode", 0);
+                  if (mode == 1) return 1.045f;
+                  if (mode == 2) return 1.015f;
+                  return 1.025f;
+              }
+
+              boolean showPosterBadges() {
+                  return prefs.getBoolean("show_badges", true);
+              }
+
+              void applyBgTheme() {
+                  if (outerRoot == null) return;
+                  outerRoot.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors()));
+              }
 
               GradientDrawable borderShape(int radius, boolean focus) {
                   GradientDrawable g = new GradientDrawable();
@@ -303,6 +327,70 @@ jobs:
                       .show();
               }
 
+              void openLauncherSettings() {
+                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي" };
+                  final String[] focusNames = { "قياسي", "مريح (تكبير أكبر)", "هادئ" };
+
+                  String bgCurrent = bgNames[Math.max(0, Math.min(2, prefs.getInt("bg_theme", 0)))];
+                  String focusCurrent = focusNames[Math.max(0, Math.min(2, prefs.getInt("focus_mode", 0)))];
+                  String badgeStatus = showPosterBadges() ? "مفعّلة" : "مخفية";
+
+                  String[] items = {
+                      "تغيير الخلفية (" + bgCurrent + ")",
+                      "نمط التركيز والتصميم (" + focusCurrent + ")",
+                      "إظهار/إخفاء شارات البوسترات (" + badgeStatus + ")",
+                      "إدارة تطبيقات قائمة OTHER",
+                      "تفريغ قائمة OTHER",
+                      "إعادة ضبط إعدادات اللانشر"
+                  };
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("إعدادات اللانشر")
+                      .setItems(items, (d, which) -> {
+                          if (which == 0) {
+                              int cur = prefs.getInt("bg_theme", 0);
+                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                  .setTitle("اختر خلفية اللانشر")
+                                  .setSingleChoiceItems(bgNames, cur, (dialog, idx) -> {
+                                      prefs.edit().putInt("bg_theme", idx).apply();
+                                      applyBgTheme();
+                                      dialog.dismiss();
+                                      openLauncherSettings();
+                                  })
+                                  .show();
+                          } else if (which == 1) {
+                              int cur = prefs.getInt("focus_mode", 0);
+                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                  .setTitle("نمط التصميم والتركيز")
+                                  .setSingleChoiceItems(focusNames, cur, (dialog, idx) -> {
+                                      prefs.edit().putInt("focus_mode", idx).apply();
+                                      dialog.dismiss();
+                                      openLauncherSettings();
+                                  })
+                                  .show();
+                          } else if (which == 2) {
+                              boolean next = !showPosterBadges();
+                              prefs.edit().putBoolean("show_badges", next).apply();
+                              recreate();
+                          } else if (which == 3) {
+                              choose("OTHER_CUSTOM");
+                          } else if (which == 4) {
+                              prefs.edit().remove("cat_OTHER_CUSTOM").apply();
+                              Toast.makeText(this, "تم تفريغ قائمة OTHER", Toast.LENGTH_SHORT).show();
+                          } else if (which == 5) {
+                              prefs.edit()
+                                  .remove("bg_theme")
+                                  .remove("focus_mode")
+                                  .remove("show_badges")
+                                  .remove("cat_OTHER_CUSTOM")
+                                  .apply();
+                              recreate();
+                          }
+                      })
+                      .setNegativeButton("إغلاق", null)
+                      .show();
+              }
+
               FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt, boolean hideBadge) {
                   FrameLayout f = new FrameLayout(this);
                   f.setClipChildren(true);
@@ -336,7 +424,7 @@ jobs:
                   focusBorder.setVisibility(View.INVISIBLE);
                   f.addView(focusBorder, new FrameLayout.LayoutParams(-1, -1));
 
-                  if (!hideBadge) {
+                  if (!hideBadge && showPosterBadges()) {
                       TextView badge = text(label, whiteBadge ? 12 : 11, whiteBadge ? 0xFF141414 : 0xFFEDEDED, true);
                       badge.setGravity(Gravity.CENTER);
                       if (whiteBadge) {
@@ -372,7 +460,7 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.025f, art, glow, focusBorder, sweep));
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, currentFocusScale(), art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> {
                       if ("البث المباشر".equals(key) || "عربي".equals(key) || "كردي".equals(key)
                           || "رياضة".equals(key) || "أطفال".equals(key)) {
@@ -517,8 +605,8 @@ jobs:
                   prefs = getSharedPreferences("tv", 0);
 
                   FrameLayout outer = new FrameLayout(this);
-                  outer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                      new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E }));
+                  outerRoot = outer;
+                  applyBgTheme();
 
                   LinearLayout root = box(false, false);
                   FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-1, -1);
@@ -533,11 +621,12 @@ jobs:
                       sideItem("Channel", "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
                       sideItem("Settings", "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
                       sideItem("DVB S2", "📡", 0xFF1E88E5, () -> launchGlide()),
+                      sideItem("Launcher", "🎛", 0xFF7E57C2, () -> openLauncherSettings()),
                       sideItem("Network", "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
                   };
                   for (View v : sides) {
                       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-                      p.setMargins(0, dp(6), dp(8), dp(6));
+                      p.setMargins(0, dp(5), dp(8), dp(5));
                       side.addView(v, p);
                   }
                   root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
@@ -636,6 +725,7 @@ jobs:
                   super.onResume();
                   load();
                   refreshSlots();
+                  applyBgTheme();
               }
               @Override public void onBackPressed() { }
 
@@ -690,15 +780,23 @@ jobs:
                   open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")));
               }
 
-              Set<String> saved(String cat) { return new HashSet<>(prefs.getStringSet("cat_" + cat, new HashSet<String>())); }
-              void save(String cat, Set<String> s) { prefs.edit().putStringSet("cat_" + cat, s).apply(); }
+              String prefKey(String cat) {
+                  return cat == null ? "cat_OTHER_CUSTOM" : "cat_" + cat;
+              }
+
+              Set<String> saved(String cat) { return new HashSet<>(prefs.getStringSet(prefKey(cat), new HashSet<String>())); }
+              void save(String cat, Set<String> s) { prefs.edit().putStringSet(prefKey(cat), s).apply(); }
               void close() { if (window != null) window.dismiss(); }
 
               void show(final String cat) {
                   close();
                   final List<App> list = new ArrayList<>();
-                  Set<String> s = cat == null ? null : saved(cat);
-                  for (App a : apps) if (s == null || s.contains(a.pkg)) list.add(a);
+                  Set<String> s = cat == null ? saved("OTHER_CUSTOM") : saved(cat);
+                  if (cat == null && s.isEmpty()) {
+                      list.addAll(apps);
+                  } else {
+                      for (App a : apps) if (s.contains(a.pkg)) list.add(a);
+                  }
 
                   final int cols = 5;
                   final int rows = 3;
@@ -750,17 +848,15 @@ jobs:
                   nextLp.leftMargin = dp(6);
                   header.addView(nextBtn, nextLp);
 
-                  if (cat != null) {
-                      Button addBtn = new Button(this);
-                      addBtn.setText("+");
-                      addBtn.setTextColor(Color.WHITE);
-                      addBtn.setBackground(glassTile(false));
-                      addBtn.setFocusable(true);
-                      addBtn.setOnClickListener(v -> choose(cat));
-                      LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(46), dp(36));
-                      addLp.leftMargin = dp(6);
-                      header.addView(addBtn, addLp);
-                  }
+                  Button addBtn = new Button(this);
+                  addBtn.setText("+");
+                  addBtn.setTextColor(Color.WHITE);
+                  addBtn.setBackground(glassTile(false));
+                  addBtn.setFocusable(true);
+                  addBtn.setOnClickListener(v -> choose(cat == null ? "OTHER_CUSTOM" : cat));
+                  LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  addLp.leftMargin = dp(6);
+                  header.addView(addBtn, addLp);
 
                   Button closeBtn = new Button(this);
                   closeBtn.setText("✕");
@@ -818,19 +914,20 @@ jobs:
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
                                       v.setBackground(glassTile(hasFocus));
-                                      animateFocus(v, hasFocus, 1.03f, img, null, null, null);
+                                      animateFocus(v, hasFocus, currentFocusScale(), img, null, null, null);
                                   });
                                   cell.setOnClickListener(v -> {
                                       close();
                                       open(a.intent);
                                   });
                                   cell.setOnLongClickListener(v -> {
-                                      String[] items = cat == null ? new String[] { "حذف التطبيق" } : new String[] { "حذف التطبيق", "إزالة من التصنيف" };
+                                      String targetCat = cat == null ? "OTHER_CUSTOM" : cat;
+                                      String[] items = new String[] { "حذف التطبيق", "إزالة من القائمة" };
                                       new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
                                           .setTitle(a.name)
                                           .setItems(items, (d, n) -> {
                                               if (n == 0) open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
-                                              else { Set<String> set = saved(cat); set.remove(a.pkg); save(cat, set); show(cat); }
+                                              else { Set<String> set = saved(targetCat); set.remove(a.pkg); save(targetCat, set); show(cat); }
                                           }).show();
                                       return true;
                                   });
@@ -939,11 +1036,16 @@ jobs:
                       names[i] = apps.get(i).name;
                       on[i] = s.contains(apps.get(i).pkg);
                   }
-                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(cat)
+                  String dialogTitle = "OTHER_CUSTOM".equals(cat) ? "تخصيص قائمة OTHER" : cat;
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(dialogTitle)
                       .setMultiChoiceItems(names, on, (d, i, checked) -> {
                           if (checked) s.add(apps.get(i).pkg); else s.remove(apps.get(i).pkg);
                       })
-                      .setPositiveButton("حفظ", (d, n) -> { save(cat, s); show(cat); }).show();
+                      .setPositiveButton("حفظ", (d, n) -> {
+                          save(cat, s);
+                          if ("OTHER_CUSTOM".equals(cat)) show(null);
+                          else show(cat);
+                      }).show();
               }
 
               void load() {
