@@ -167,7 +167,7 @@ jobs:
               void startPulse(final View glow, final View border) {
                   if (activePulse != null) activePulse.cancel();
                   if (glow == null) return;
-                  activePulse = ValueAnimator.ofFloat(0.35f, 0.95f);
+                  activePulse = ValueAnimator.ofFloat(0.25f, 0.7f);
                   activePulse.setDuration(750);
                   activePulse.setRepeatMode(ValueAnimator.REVERSE);
                   activePulse.setRepeatCount(ValueAnimator.INFINITE);
@@ -175,7 +175,7 @@ jobs:
                   activePulse.addUpdateListener(anim -> {
                       float val = (Float) anim.getAnimatedValue();
                       glow.setAlpha(val);
-                      if (border != null) border.setAlpha(0.75f + (val * 0.25f));
+                      if (border != null) border.setAlpha(0.8f + (val * 0.2f));
                   });
                   activePulse.start();
               }
@@ -184,12 +184,12 @@ jobs:
                   if (sweep == null) return;
                   sweep.animate().cancel();
                   sweep.setVisibility(View.VISIBLE);
-                  sweep.setTranslationX(-sweep.getWidth() > 0 ? -sweep.getWidth() : -dp(220));
-                  sweep.setAlpha(0.55f);
+                  sweep.setTranslationX(-dp(120));
+                  sweep.setAlpha(0.45f);
                   sweep.animate()
-                      .translationX(dp(260))
+                      .translationX(dp(220))
                       .alpha(0f)
-                      .setDuration(520)
+                      .setDuration(480)
                       .setInterpolator(new DecelerateInterpolator())
                       .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
                       .start();
@@ -197,21 +197,17 @@ jobs:
 
               void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
                   v.animate().cancel();
-                  v.setTranslationZ(focus ? dp(20) : 0);
+                  v.setTranslationZ(focus ? dp(8) : 0);
                   v.animate()
                       .scaleX(focus ? scaleTo : 1f)
                       .scaleY(focus ? scaleTo : 1f)
-                      .setDuration(focus ? 240 : 160)
-                      .setInterpolator(focus ? new OvershootInterpolator(1.75f) : new DecelerateInterpolator())
+                      .setDuration(focus ? 200 : 150)
+                      .setInterpolator(focus ? new OvershootInterpolator(1.2f) : new DecelerateInterpolator())
                       .start();
 
                   if (art != null) {
                       art.animate().cancel();
-                      art.animate()
-                          .translationX(focus ? -dp(3) : 0f)
-                          .translationY(focus ? -dp(2) : 0f)
-                          .setDuration(220)
-                          .start();
+                      art.animate().translationX(0f).translationY(0f).setDuration(150).start();
                   }
 
                   if (focus) {
@@ -239,112 +235,8 @@ jobs:
                           Rect r = getBounds();
                           int w = r.width(), h = r.height();
                           Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
                           p.setShader(new LinearGradient(0, 0, w, h, c1, c2, Shader.TileMode.CLAMP));
                           canvas.drawRect(r, p);
-                          p.setShader(null);
-
-                          if (mode == 1) {
-                              p.setShader(new RadialGradient(w * 0.35f, h * 0.35f, w * 0.55f, 0xFFFFD89B, 0x00FF7E5F, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              p.setColor(0xDD1A0F14);
-                              canvas.drawCircle(w * 0.28f, h * 0.52f, h * 0.14f, p);
-                              canvas.drawRoundRect(new RectF(w * 0.14f, h * 0.64f, w * 0.42f, h), 20, 20, p);
-                              canvas.drawRoundRect(new RectF(w * 0.36f, h * 0.44f, w * 0.52f, h * 0.56f), 8, 8, p);
-                              p.setColor(0xF0FFFFFF);
-                              p.setStyle(Paint.Style.STROKE);
-                              p.setStrokeWidth(Math.max(18f, w * 0.14f));
-                              canvas.drawArc(new RectF(w * 0.42f, -h * 0.08f, w * 1.18f, h * 1.18f), 115, 130, false, p);
-                              p.setStyle(Paint.Style.FILL);
-                          } else if (mode == 2) {
-                              p.setShader(new RadialGradient(w * 0.55f, h * 0.38f, w * 0.5f, 0xAA4FC3F7, 0x00000000, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              p.setColor(0xE60B131E);
-                              Path cowl = new Path();
-                              cowl.moveTo(w * 0.2f, h);
-                              cowl.lineTo(w * 0.28f, h * 0.38f);
-                              cowl.lineTo(w * 0.32f, h * 0.15f);
-                              cowl.lineTo(w * 0.42f, h * 0.3f);
-                              cowl.lineTo(w * 0.58f, h * 0.3f);
-                              cowl.lineTo(w * 0.68f, h * 0.15f);
-                              cowl.lineTo(w * 0.72f, h * 0.38f);
-                              cowl.lineTo(w * 0.8f, h);
-                              cowl.close();
-                              canvas.drawPath(cowl, p);
-                              p.setColor(0xFFB3E5FC);
-                              canvas.drawRoundRect(new RectF(w * 0.38f, h * 0.45f, w * 0.47f, h * 0.49f), 6, 6, p);
-                              canvas.drawRoundRect(new RectF(w * 0.53f, h * 0.45f, w * 0.62f, h * 0.49f), 6, 6, p);
-                          } else if (mode == 3) {
-                              p.setColor(0xFF1F2730);
-                              canvas.drawRect(0, 0, w * 0.45f, h, p);
-                              p.setColor(0xFFCFD8DC);
-                              p.setStrokeWidth(4f);
-                              p.setStyle(Paint.Style.STROKE);
-                              for (int i = 0; i < 6; i++) {
-                                  canvas.drawLine(w * 0.12f, h * (0.15f + i * 0.12f), w * 0.36f, h * (0.22f + i * 0.12f), p);
-                                  canvas.drawLine(w * 0.36f, h * (0.15f + i * 0.12f), w * 0.12f, h * (0.22f + i * 0.12f), p);
-                              }
-                              p.setStyle(Paint.Style.FILL);
-                              p.setColor(0xFFD7B8A1);
-                              canvas.drawRect(w * 0.45f, 0, w, h, p);
-                              p.setColor(0xFF29B6F6);
-                              canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.11f, p);
-                              p.setColor(0xFF0D47A1);
-                              canvas.drawCircle(w * 0.72f, h * 0.36f, w * 0.05f, p);
-                          } else if (mode == 4) {
-                              p.setShader(new RadialGradient(w * 0.5f, h * 0.45f, w * 0.6f, 0xFFE8F5E9, 0xFF455A64, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              float cx = w * 0.5f, cy = h * 0.44f, rad = Math.min(w, h) * 0.28f;
-                              p.setColor(0xFF1A1E24);
-                              canvas.drawCircle(cx - rad * 0.72f, cy - rad * 0.72f, rad * 0.36f, p);
-                              canvas.drawCircle(cx + rad * 0.72f, cy - rad * 0.72f, rad * 0.36f, p);
-                              p.setColor(0xFFF7F9FC);
-                              canvas.drawCircle(cx, cy, rad, p);
-                              p.setColor(0xFF1A1E24);
-                              canvas.drawOval(new RectF(cx - rad * 0.62f, cy - rad * 0.28f, cx - rad * 0.12f, cy + rad * 0.22f), p);
-                              canvas.drawOval(new RectF(cx + rad * 0.12f, cy - rad * 0.28f, cx + rad * 0.62f, cy + rad * 0.22f), p);
-                              p.setColor(0xFF00BFA5);
-                              canvas.drawCircle(cx - rad * 0.34f, cy - rad * 0.05f, rad * 0.11f, p);
-                              canvas.drawCircle(cx + rad * 0.34f, cy - rad * 0.05f, rad * 0.11f, p);
-                              p.setColor(Color.WHITE);
-                              canvas.drawCircle(cx - rad * 0.38f, cy - rad * 0.09f, rad * 0.045f, p);
-                              canvas.drawCircle(cx + rad * 0.30f, cy - rad * 0.09f, rad * 0.045f, p);
-                              p.setColor(0xFF1A1E24);
-                              canvas.drawOval(new RectF(cx - rad * 0.12f, cy + rad * 0.22f, cx + rad * 0.12f, cy + rad * 0.38f), p);
-                          } else if (mode == 5) {
-                              p.setColor(0xFFFFE082);
-                              canvas.drawCircle(w * 0.72f, h * 0.3f, h * 0.18f, p);
-                              Path d1 = new Path();
-                              d1.moveTo(0, h); d1.quadTo(w * 0.3f, h * 0.4f, w * 0.7f, h * 0.72f); d1.lineTo(w, h * 0.55f); d1.lineTo(w, h); d1.close();
-                              p.setColor(0xCC5D3310); canvas.drawPath(d1, p);
-                          } else if (mode == 6) {
-                              p.setColor(0xFFFFB74D);
-                              canvas.drawCircle(w * 0.5f, h * 0.46f, h * 0.16f, p);
-                              p.setColor(0xCC0D47A1);
-                              canvas.drawRect(0, h * 0.56f, w, h, p);
-                              p.setColor(0x664FC3F7);
-                              canvas.drawRect(w * 0.28f, h * 0.58f, w * 0.72f, h * 0.65f, p);
-                          } else if (mode == 7) {
-                              p.setShader(new RadialGradient(w * 0.5f, h * 0.2f, w * 0.65f, 0x99FFF176, 0x00000000, Shader.TileMode.CLAMP));
-                              canvas.drawRect(r, p);
-                              p.setShader(null);
-                              p.setColor(0x66FFFFFF);
-                              p.setStyle(Paint.Style.STROKE);
-                              p.setStrokeWidth(4f);
-                              canvas.drawCircle(w * 0.5f, h * 0.68f, h * 0.24f, p);
-                              p.setStyle(Paint.Style.FILL);
-                          } else if (mode == 8) {
-                              p.setColor(0xCCFFEB3B); canvas.drawCircle(w * 0.26f, h * 0.36f, h * 0.22f, p);
-                              p.setColor(0xCCFF4081); canvas.drawCircle(w * 0.72f, h * 0.38f, h * 0.24f, p);
-                              p.setColor(0xCC00E676); canvas.drawCircle(w * 0.5f, h * 0.62f, h * 0.2f, p);
-                          }
-
-                          p.setShader(new LinearGradient(0, h * 0.62f, 0, h, 0x00000000, 0x88000000, Shader.TileMode.CLAMP));
-                          canvas.drawRect(0, h * 0.62f, w, h, p);
-                          p.setShader(null);
                       }
                       @Override public void setAlpha(int alpha) {}
                       @Override public void setColorFilter(ColorFilter colorFilter) {}
@@ -427,29 +319,25 @@ jobs:
 
               FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt, boolean hideBadge) {
                   FrameLayout f = new FrameLayout(this);
-                  f.setClipChildren(false);
+                  f.setClipChildren(true);
+                  f.setClipToPadding(true);
                   f.setFocusable(true);
-
-                  final View glow = new View(this);
-                  GradientDrawable gBg = new GradientDrawable();
-                  gBg.setColor(0x33FFFFFF);
-                  gBg.setCornerRadius(dp(6));
-                  glow.setBackground(gBg);
-                  glow.setVisibility(View.INVISIBLE);
-                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(-1, -1);
-                  glp.setMargins(-dp(4), -dp(4), -dp(4), -dp(4));
-                  f.addView(glow, glp);
 
                   final ImageView art = new ImageView(this);
                   art.setScaleType(customArt != null ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_XY);
                   art.setImageDrawable(customArt != null ? customArt : posterDrawable(mode, c1, c2));
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
 
+                  final View glow = new View(this);
+                  glow.setBackgroundColor(0x22FFFFFF);
+                  glow.setVisibility(View.INVISIBLE);
+                  f.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  f.addView(sweep, new FrameLayout.LayoutParams(dp(90), -1));
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
 
                   final View focusBorder = new View(this);
                   focusBorder.setBackground(borderShape(2, true));
@@ -492,7 +380,7 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.08f, art, glow, focusBorder, sweep));
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.04f, art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> show(key));
                   return f;
               }
@@ -517,7 +405,7 @@ jobs:
 
                   row.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
-                      animateFocus(v, f, 1.1f, ic, null, null, null);
+                      animateFocus(v, f, 1.06f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -560,7 +448,7 @@ jobs:
                           countryLabel.animate().alpha(0.3f).setDuration(80)
                               .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
                       }
-                      animateFocus(v, focus, 1.2f, img, glow, ring, null);
+                      animateFocus(v, focus, 1.12f, img, glow, ring, null);
                   });
                   f.setOnClickListener(v -> show(name));
                   return f;
@@ -593,7 +481,7 @@ jobs:
                   t.setGravity(Gravity.CENTER);
                   boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.09f, t, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.05f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -648,10 +536,10 @@ jobs:
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
-                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, arabicArt == null, arabicArt, arabicArt != null), 1f, 4);
-                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, kurdishArt == null, kurdishArt, kurdishArt != null), 1f, 4);
-                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, sportArt == null, sportArt, sportArt != null), 1f, 4);
-                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, kidsArt == null, kidsArt, kidsArt != null), 1f, 4);
+                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, false, arabicArt, arabicArt != null), 1f, 4);
+                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, false, kurdishArt, kurdishArt != null), 1f, 4);
+                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, false, sportArt, sportArt != null), 1f, 4);
+                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, false, kidsArt, kidsArt != null), 1f, 4);
                   add(middle, row2, 1.25f, 2);
 
                   LinearLayout row3 = box(false);
@@ -869,7 +757,7 @@ jobs:
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
                                       v.setBackground(glassTile(hasFocus));
-                                      animateFocus(v, hasFocus, 1.07f, img, null, null, null);
+                                      animateFocus(v, hasFocus, 1.05f, img, null, null, null);
                                   });
                                   cell.setOnClickListener(v -> {
                                       close();
