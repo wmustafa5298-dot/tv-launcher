@@ -33,6 +33,10 @@ jobs:
           copy_asset "sano"
           copy_asset "movies"
           copy_asset "series"
+          copy_asset "arabic"
+          copy_asset "kurdish"
+          copy_asset "sport"
+          copy_asset "kids"
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -44,7 +48,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 26; versionName '26.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 28; versionName '28.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -545,6 +549,11 @@ jobs:
                   Drawable seriesArt = drawableByName("series");
                   Drawable animArt = drawableByName("sano");
 
+                  Drawable arabicArt = drawableByName("arabic");
+                  Drawable kurdishArt = drawableByName("kurdish");
+                  Drawable sportArt = drawableByName("sport");
+                  Drawable kidsArt = drawableByName("kids");
+
                   LinearLayout row1 = box(false, true);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f, 4);
@@ -554,10 +563,10 @@ jobs:
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false, true);
-                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, null, false), 1f, 4);
-                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, null, false), 1f, 4);
-                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, null, false), 1f, 4);
-                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, null, false), 1f, 4);
+                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, arabicArt, arabicArt != null), 1f, 4);
+                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, kurdishArt, kurdishArt != null), 1f, 4);
+                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, sportArt, sportArt != null), 1f, 4);
+                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, kidsArt, kidsArt != null), 1f, 4);
                   add(middle, row2, 1.25f, 2);
 
                   LinearLayout row3 = box(false, true);
