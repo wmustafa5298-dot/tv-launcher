@@ -42,16 +42,19 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 21; versionName '21.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 22; versionName '22.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/res/android">
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-feature android:name="android.software.leanback" android:required="false"/>
             <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
             <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
             <queries>
-              <intent><action android:name="android.intent.action.MAIN"/></intent>
+              <intent>
+                <action android:name="android.intent.action.MAIN"/>
+              </intent>
             </queries>
             <application android:label="شاشتي" android:icon="@android:drawable/sym_def_app_icon">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
@@ -65,7 +68,7 @@ jobs:
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.HOME"/>
-                  <category android:name="android.intent.category.DEFAULT"/>
+                  <category android:name="android:intent.category.DEFAULT"/>
                 </intent-filter>
               </activity>
             </application>
