@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 56; versionName '50.6-CLASSIC-GLASS-MOTION' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 57; versionName '50.7-REAL-I18N-SMOOTH-APPLE-OTHER' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -81,8 +81,8 @@ jobs:
                 </intent-filter>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.category.HOME"/>
-                  <category android:name="android.intent.category.DEFAULT"/>
+                  <category android:name="android.intent.action.HOME"/>
+                  <category android:name="android.intent.action.DEFAULT"/>
                 </intent-filter>
               </activity>
             </application>
@@ -114,6 +114,7 @@ jobs:
               final Choreographer choreographer = Choreographer.getInstance();
               final Set<Choreographer.FrameCallback> activeCallbacks = new HashSet<>();
               Choreographer.FrameCallback activePulseCb = null;
+              View activePulseGlow = null;
               final Map<View, Choreographer.FrameCallback> viewScaleCbs = new WeakHashMap<>();
               final Map<View, Choreographer.FrameCallback> viewSweepCbs = new WeakHashMap<>();
               final List<GradientDrawable> liveFocusBorders = new ArrayList<>();
@@ -141,39 +142,18 @@ jobs:
                   "online_tv", "movies", "series", "sano",
                   "arabic", "kurdish", "sport", "kids"
               };
-              static final String[] POSTER_LABELS = {
-                  "كلاسيكي: NETFLIX", "كلاسيكي: YouTube",
-                  "حديث: ONLINE TV", "حديث: MOVIES", "حديث: SERIES", "حديث: Animi",
-                  "حديث: ARABIC", "حديث: KURDISH", "حديث: SPORT", "حديث: KIDS"
-              };
 
               static final String[] CARD_KEYS = {
                   "البث المباشر", "أفلام", "مسلسلات", "رسوم متحركة",
                   "عربي", "كردي", "رياضة", "أطفال"
               };
-              static final String[] CARD_LABELS = {
-                  "ONLINE TV (البث المباشر)", "MOVIES (أفلام)", "SERIES (مسلسلات)", "Animi (رسوم متحركة)",
-                  "ARABIC (عربي)", "KURDISH (كردي)", "SPORT (رياضة)", "KIDS (أطفال)"
-              };
 
-              static final String[] FOCUS_COLOR_NAMES = {
-                  "أبيض كلاسيكي", "سماوي نيون", "أحمر ناري", "ذهبي ملكي",
-                  "أخضر زمردي", "بنفسجي نيون", "RGB متدرج حي"
-              };
               static final int[] FOCUS_COLOR_VALUES = {
                   0xFFFFFFFF, 0xFF00E5FF, 0xFFFF2A55, 0xFFFFD54F,
                   0xFF00E676, 0xFFD500F9, 0xFF00E5FF
               };
 
-              static final String[] ANIM_EFFECT_NAMES = {
-                  "تكبير + لمعة", "نبض وتوهج", "قفزة خفيفة",
-                  "تدرج RGB حي", "هادئ بدون تكبير", "موجة زجاجية"
-              };
-
-              static final String[] POSTER_RADIUS_NAMES = { "حاد (2dp)", "متوازن (4dp)", "ناعم (10dp)", "دائري جداً (16dp)" };
               static final int[] POSTER_RADIUS_VALUES = { 2, 4, 10, 16 };
-
-              static final String[] POSTER_DIM_NAMES = { "صافي (100%)", "خفيف (92%)", "متوسط (82%)", "سينمائي (70%)" };
               static final float[] POSTER_DIM_VALUES = { 1.0f, 0.92f, 0.82f, 0.70f };
 
               interface AnimStep { void onProgress(float t); }
@@ -228,8 +208,16 @@ jobs:
                   return g;
               }
 
-              Drawable classicAppsTile(boolean focused) {
-                  return solidShape(focused ? 0x6638BDF8 : 0x331E293B, focused ? 0x330F172A : 0x220F172A, 6, focused);
+              Drawable appleTvCardDrawable(boolean focused) {
+                  GradientDrawable g = new GradientDrawable(
+                      GradientDrawable.Orientation.TL_BR,
+                      focused
+                          ? new int[] { 0xE6263248, 0xCC161E2E }
+                          : new int[] { 0xB8141A26, 0x990D111A }
+                  );
+                  g.setCornerRadius(dp(16));
+                  g.setStroke(dp(focused ? 2 : 1), focused ? currentFocusColor() : 0x2EFFFFFF);
+                  return g;
               }
 
               Drawable drawableByName(String name) {
@@ -327,10 +315,10 @@ jobs:
 
               float currentFocusScale() {
                   int fx = animEffectIdx();
-                  if (fx == 4) return 1.005f;
-                  if (fx == 1) return 1.035f;
-                  if (fx == 5) return 1.03f;
-                  return 1.025f;
+                  if (fx == 4) return 1.003f;
+                  if (fx == 1) return 1.028f;
+                  if (fx == 5) return 1.024f;
+                  return 1.02f;
               }
 
               boolean showPosterBadges() { return prefs.getBoolean("show_badges", true); }
@@ -343,7 +331,7 @@ jobs:
 
               String slotTitle(int idx) {
                   App a = findAppByPkg(prefs.getString("slot_" + idx, ""));
-                  return a != null ? a.name : ("اختصار " + (idx + 1));
+                  return a != null ? a.name : (tr("shortcut_prefix") + " " + (idx + 1));
               }
 
               void refreshSlots() {
@@ -365,18 +353,18 @@ jobs:
 
               void pickAppForSlot(final int idx) {
                   if (apps.isEmpty()) {
-                      Toast.makeText(this, "لا توجد تطبيقات متاحة", Toast.LENGTH_SHORT).show();
+                      Toast.makeText(this, tr("no_apps"), Toast.LENGTH_SHORT).show();
                       return;
                   }
                   String[] names = new String[apps.size()];
                   for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).name;
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                      .setTitle("اختيار تطبيق للاختصار " + (idx + 1))
+                      .setTitle(tr("pick_shortcut") + " " + (idx + 1))
                       .setItems(names, (d, which) -> {
                           prefs.edit().putString("slot_" + idx, apps.get(which).pkg).apply();
                           refreshSlots();
                       })
-                      .setNeutralButton("تفريغ", (d, which) -> {
+                      .setNeutralButton(tr("clear_slot"), (d, which) -> {
                           prefs.edit().remove("slot_" + idx).apply();
                           refreshSlots();
                       })
@@ -388,20 +376,65 @@ jobs:
                   i.setType("image/*");
                   i.addCategory(Intent.CATEGORY_OPENABLE);
                   try {
-                      startActivityForResult(Intent.createChooser(i, "اختر صورة"), reqCode);
+                      startActivityForResult(Intent.createChooser(i, tr("choose_image")), reqCode);
                   } catch (Exception e) {
-                      Toast.makeText(this, "تعذر فتح معرض الصور", Toast.LENGTH_SHORT).show();
+                      Toast.makeText(this, tr("cant_open"), Toast.LENGTH_SHORT).show();
                   }
+              }
+
+              String[] posterLabels() {
+                  return new String[] {
+                      tr("poster_classic_nf"), tr("poster_classic_yt"),
+                      tr("poster_online"), tr("poster_movies"), tr("poster_series"), tr("poster_anime"),
+                      tr("poster_ar"), tr("poster_ku"), tr("poster_sp"), tr("poster_kd")
+                  };
+              }
+
+              String[] cardLabels() {
+                  return new String[] {
+                      tr("card_online"), tr("card_movies"), tr("card_series"), tr("card_anime"),
+                      tr("card_ar"), tr("card_ku"), tr("card_sp"), tr("card_kd")
+                  };
+              }
+
+              String[] focusColorNames() {
+                  return new String[] {
+                      tr("fc_white"), tr("fc_cyan"), tr("fc_red"), tr("fc_gold"),
+                      tr("fc_green"), tr("fc_purple"), tr("fc_rgb")
+                  };
+              }
+
+              String[] animEffectNames() {
+                  return new String[] {
+                      tr("anim_zoom"), tr("anim_pulse"), tr("anim_hop"),
+                      tr("anim_rgb"), tr("anim_calm"), tr("anim_wave")
+                  };
+              }
+
+              String[] posterRadiusNames() {
+                  return new String[] { tr("rad_0"), tr("rad_1"), tr("rad_2"), tr("rad_3") };
+              }
+
+              String[] posterDimNames() {
+                  return new String[] { tr("dim_0"), tr("dim_1"), tr("dim_2"), tr("dim_3") };
+              }
+
+              String[] styleNames() {
+                  return new String[] { tr("style_0"), tr("style_1"), tr("style_2"), tr("style_3") };
+              }
+
+              String[] bgNames() {
+                  return new String[] { tr("bg_0"), tr("bg_1"), tr("bg_2"), tr("bg_3"), tr("bg_4") };
               }
 
               void openPosterPicker() {
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle(tr("custom_posters"))
-                      .setItems(POSTER_LABELS, (d, which) -> {
+                      .setItems(posterLabels(), (d, which) -> {
                           pendingPosterKey = POSTER_KEYS[which];
                           pickImageFromDevice(REQ_PICK_POSTER);
                       })
-                      .setNeutralButton("استعادة الكل", (d, which) -> {
+                      .setNeutralButton(tr("restore_all"), (d, which) -> {
                           for (String k : POSTER_KEYS) {
                               File f = posterFile(k);
                               if (f.exists()) f.delete();
@@ -419,11 +452,11 @@ jobs:
                       if (copyUriToFile(uri, customBgFile())) {
                           prefs.edit().putInt("bg_theme", 4).apply();
                           applyBgTheme();
-                          Toast.makeText(this, "تم حفظ الخلفية", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(this, tr("bg_saved"), Toast.LENGTH_SHORT).show();
                       }
                   } else if (requestCode == REQ_PICK_POSTER && pendingPosterKey != null) {
                       if (copyUriToFile(uri, posterFile(pendingPosterKey))) {
-                          Toast.makeText(this, "تم تحديث البوستر", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(this, tr("poster_saved"), Toast.LENGTH_SHORT).show();
                           recreate();
                       }
                   }
@@ -444,8 +477,8 @@ jobs:
                   String c = langCode();
                   if ("en".equals(c)) {
                       switch (key) {
-                          case "settings_title": return "Launcher Settings";
-                          case "settings_sub": return "Apple TV Glass Control • MENU opens here";
+                          case "settings_title": return "Shashti Settings (Apple Glass)";
+                          case "settings_sub": return "Translucent Glass • MENU opens here";
                           case "lang": return "Language";
                           case "style": return "Interface Style";
                           case "focus_color": return "Focus Color";
@@ -471,13 +504,99 @@ jobs:
                           case "save": return "Save";
                           case "on": return "On";
                           case "off": return "Off";
+                          case "install": return "Installation";
+                          case "channel": return "Channel";
+                          case "settings": return "Settings";
+                          case "dvb_s2": return "DVB S2";
+                          case "dvb_setting": return "DVB Setting";
+                          case "launcher": return "Launcher";
+                          case "network": return "Network";
+                          case "other": return "OTHER";
+                          case "home": return "Home";
+                          case "apps": return "Apps";
+                          case "all_apps": return "All Apps";
+                          case "market": return "Market";
+                          case "filemanager": return "Filemanager";
+                          case "power_mode": return "Power Mode";
+                          case "channel_editor": return "Channel Editor";
+                          case "scrambled": return "Scrambled";
+                          case "transfer_data": return "Transfer Data";
+                          case "sw_update": return "SW Update";
+                          case "usb_mgr": return "USB Storage";
+                          case "last_update": return "Last Update : MODE ICONE";
+                          case "no_data": return "No Data!";
+                          case "shortcuts_title": return "Shortcuts";
+                          case "shortcut_prefix": return "Shortcut";
+                          case "delete_hint": return "Press <OK> 2 sec to Delete";
+                          case "del_app": return "Uninstall App";
+                          case "rem_list": return "Remove from List";
+                          case "no_apps": return "No apps available";
+                          case "cant_open": return "Cannot open";
+                          case "glide_missing": return "Glide app not installed";
+                          case "choose_image": return "Choose image";
+                          case "restore_all": return "Restore All";
+                          case "bg_saved": return "Background saved";
+                          case "poster_saved": return "Poster updated";
+                          case "pick_shortcut": return "Assign shortcut";
+                          case "clear_slot": return "Clear";
+                          case "bind_title": return "Assign app to ";
+                          case "bound_toast": return "Bound to ";
+                          case "unbound_toast": return "Unbound ";
+                          case "style_0": return "Shashti Modern";
+                          case "style_1": return "DVB Classic";
+                          case "style_2": return "Shashti 3 (Main Menu)";
+                          case "style_3": return "MODE ICONE";
+                          case "bg_0": return "Royal Blue Purple";
+                          case "bg_1": return "Pitch Dark";
+                          case "bg_2": return "Night Emerald";
+                          case "bg_3": return "Classic DVB BG";
+                          case "bg_4": return "Custom Image";
+                          case "fc_white": return "Classic White";
+                          case "fc_cyan": return "Neon Cyan";
+                          case "fc_red": return "Crimson Red";
+                          case "fc_gold": return "Royal Gold";
+                          case "fc_green": return "Emerald";
+                          case "fc_purple": return "Neon Purple";
+                          case "fc_rgb": return "Live RGB";
+                          case "anim_zoom": return "Zoom + Shine";
+                          case "anim_pulse": return "Pulse & Glow";
+                          case "anim_hop": return "Soft Hop";
+                          case "anim_rgb": return "Live RGB";
+                          case "anim_calm": return "Calm (No Zoom)";
+                          case "anim_wave": return "Glass Wave";
+                          case "rad_0": return "Sharp (2dp)";
+                          case "rad_1": return "Balanced (4dp)";
+                          case "rad_2": return "Soft (10dp)";
+                          case "rad_3": return "Rounded (16dp)";
+                          case "dim_0": return "Clear (100%)";
+                          case "dim_1": return "Light (92%)";
+                          case "dim_2": return "Medium (82%)";
+                          case "dim_3": return "Cinema (70%)";
+                          case "poster_classic_nf": return "Classic: NETFLIX";
+                          case "poster_classic_yt": return "Classic: YouTube";
+                          case "poster_online": return "Modern: ONLINE TV";
+                          case "poster_movies": return "Modern: MOVIES";
+                          case "poster_series": return "Modern: SERIES";
+                          case "poster_anime": return "Modern: Animi";
+                          case "poster_ar": return "Modern: ARABIC";
+                          case "poster_ku": return "Modern: KURDISH";
+                          case "poster_sp": return "Modern: SPORT";
+                          case "poster_kd": return "Modern: KIDS";
+                          case "card_online": return "ONLINE TV (Live)";
+                          case "card_movies": return "MOVIES";
+                          case "card_series": return "SERIES";
+                          case "card_anime": return "Animi";
+                          case "card_ar": return "ARABIC";
+                          case "card_ku": return "KURDISH";
+                          case "card_sp": return "SPORT";
+                          case "card_kd": return "KIDS";
                           default: return key;
                       }
                   }
                   if ("fa".equals(c)) {
                       switch (key) {
-                          case "settings_title": return "تنظیمات لانچر";
-                          case "settings_sub": return "نمای شیشه‌ای اپل تی‌وی • دکمه MENU";
+                          case "settings_title": return "تنظیمات شاشتی (Apple Glass)";
+                          case "settings_sub": return "نمای شیشه‌ای شفاف • دکمه MENU";
                           case "lang": return "زبان";
                           case "style": return "سبک رابط کاربری";
                           case "focus_color": return "رنگ فوکوس";
@@ -503,18 +622,104 @@ jobs:
                           case "save": return "ذخیره";
                           case "on": return "فعال";
                           case "off": return "غیرفعال";
+                          case "install": return "نصب";
+                          case "channel": return "کانال";
+                          case "settings": return "تنظیمات";
+                          case "dvb_s2": return "DVB S2";
+                          case "dvb_setting": return "تنظیمات DVB";
+                          case "launcher": return "لانچر";
+                          case "network": return "شبکه";
+                          case "other": return "سایر";
+                          case "home": return "خانه";
+                          case "apps": return "برنامه‌ها";
+                          case "all_apps": return "همه برنامه‌ها";
+                          case "market": return "مارکت";
+                          case "filemanager": return "مدیریت فایل";
+                          case "power_mode": return "حالت مصرف";
+                          case "channel_editor": return "ویرایش کانال";
+                          case "scrambled": return "رمزنگاری";
+                          case "transfer_data": return "انتقال اطلاعات";
+                          case "sw_update": return "بروزرسانی";
+                          case "usb_mgr": return "حافظه USB";
+                          case "last_update": return "آخرین بروزرسانی : MODE ICONE";
+                          case "no_data": return "بدون داده!";
+                          case "shortcuts_title": return "میانبرها";
+                          case "shortcut_prefix": return "میانبر";
+                          case "delete_hint": return "برای حذف ۲ ثانیه OK را نگه دارید";
+                          case "del_app": return "حذف برنامه";
+                          case "rem_list": return "حذف از لیست";
+                          case "no_apps": return "برنامه‌ای یافت نشد";
+                          case "cant_open": return "امکان باز کردن نیست";
+                          case "glide_missing": return "برنامه Glide نصب نیست";
+                          case "choose_image": return "انتخاب تصویر";
+                          case "restore_all": return "بازگردانی همه";
+                          case "bg_saved": return "پس‌زمینه ذخیره شد";
+                          case "poster_saved": return "پوستر بروزرسانی شد";
+                          case "pick_shortcut": return "انتخاب میانبر";
+                          case "clear_slot": return "خالی کردن";
+                          case "bind_title": return "تخصیص برنامه برای ";
+                          case "bound_toast": return "متصل شد به ";
+                          case "unbound_toast": return "لغو اتصال ";
+                          case "style_0": return "شاشتی مدرن";
+                          case "style_1": return "DVB کلاسیک";
+                          case "style_2": return "شاشتی ۳";
+                          case "style_3": return "MODE ICONE";
+                          case "bg_0": return "آبی سلطنتی بنفش";
+                          case "bg_1": return "مشکی تیره";
+                          case "bg_2": return "زمردی شب";
+                          case "bg_3": return "پس‌زمینه DVB";
+                          case "bg_4": return "تصویر دلخواه";
+                          case "fc_white": return "سفید کلاسیک";
+                          case "fc_cyan": return "فیروزه‌ای نئون";
+                          case "fc_red": return "قرمز آتشین";
+                          case "fc_gold": return "طلایی سلطنتی";
+                          case "fc_green": return "سبز زمردی";
+                          case "fc_purple": return "بنفش نئون";
+                          case "fc_rgb": return "RGB زنده";
+                          case "anim_zoom": return "بزرگ‌نمایی + درخشش";
+                          case "anim_pulse": return "نبض و تابش";
+                          case "anim_hop": return "پرش ملایم";
+                          case "anim_rgb": return "RGB زنده";
+                          case "anim_calm": return "آرام بدون بزرگ‌نمایی";
+                          case "anim_wave": return "موج شیشه‌ای";
+                          case "rad_0": return "تیز (2dp)";
+                          case "rad_1": return "متعادل (4dp)";
+                          case "rad_2": return "نرم (10dp)";
+                          case "rad_3": return "گرد (16dp)";
+                          case "dim_0": return "شفاف (100%)";
+                          case "dim_1": return "کم (92%)";
+                          case "dim_2": return "متوسط (82%)";
+                          case "dim_3": return "سینمایی (70%)";
+                          case "poster_classic_nf": return "کلاسیک: NETFLIX";
+                          case "poster_classic_yt": return "کلاسیک: YouTube";
+                          case "poster_online": return "مدرن: ONLINE TV";
+                          case "poster_movies": return "مدرن: MOVIES";
+                          case "poster_series": return "مدرن: SERIES";
+                          case "poster_anime": return "مدرن: Animi";
+                          case "poster_ar": return "مدرن: ARABIC";
+                          case "poster_ku": return "مدرن: KURDISH";
+                          case "poster_sp": return "مدرن: SPORT";
+                          case "poster_kd": return "مدرن: KIDS";
+                          case "card_online": return "ONLINE TV (زنده)";
+                          case "card_movies": return "MOVIES";
+                          case "card_series": return "SERIES";
+                          case "card_anime": return "Animi";
+                          case "card_ar": return "ARABIC";
+                          case "card_ku": return "KURDISH";
+                          case "card_sp": return "SPORT";
+                          case "card_kd": return "KIDS";
                           default: return key;
                       }
                   }
                   if ("fr".equals(c)) {
                       switch (key) {
-                          case "settings_title": return "Réglages du Lanceur";
+                          case "settings_title": return "Réglages Shashti (Apple Glass)";
                           case "settings_sub": return "Verre Apple TV • Touche MENU";
                           case "lang": return "Langue";
                           case "style": return "Style d'interface";
                           case "focus_color": return "Couleur du focus";
                           case "anim": return "Animations";
-                          case "poster_size": return "Curseur taille affiches";
+                          case "poster_size": return "Taille des affiches";
                           case "poster_radius": return "Coins des affiches";
                           case "poster_dim": return "Assombrissement";
                           case "play_icons": return "Icônes lecture ▶";
@@ -535,6 +740,92 @@ jobs:
                           case "save": return "Enregistrer";
                           case "on": return "Activé";
                           case "off": return "Masqué";
+                          case "install": return "Installation";
+                          case "channel": return "Chaînes";
+                          case "settings": return "Paramètres";
+                          case "dvb_s2": return "DVB S2";
+                          case "dvb_setting": return "Réglages DVB";
+                          case "launcher": return "Lanceur";
+                          case "network": return "Réseau";
+                          case "other": return "AUTRES";
+                          case "home": return "Accueil";
+                          case "apps": return "Applis";
+                          case "all_apps": return "Toutes les applis";
+                          case "market": return "Boutique";
+                          case "filemanager": return "Fichiers";
+                          case "power_mode": return "Économie";
+                          case "channel_editor": return "Éditeur TV";
+                          case "scrambled": return "Crypté";
+                          case "transfer_data": return "Transfert";
+                          case "sw_update": return "Mise à jour";
+                          case "usb_mgr": return "Stockage USB";
+                          case "last_update": return "Mise à jour : MODE ICONE";
+                          case "no_data": return "Pas de données";
+                          case "shortcuts_title": return "Raccourcis";
+                          case "shortcut_prefix": return "Raccourci";
+                          case "delete_hint": return "Appui 2s sur OK pour supprimer";
+                          case "del_app": return "Désinstaller";
+                          case "rem_list": return "Retirer de la liste";
+                          case "no_apps": return "Aucune application";
+                          case "cant_open": return "Impossible d'ouvrir";
+                          case "glide_missing": return "Glide non installé";
+                          case "choose_image": return "Choisir une image";
+                          case "restore_all": return "Tout restaurer";
+                          case "bg_saved": return "Fond enregistré";
+                          case "poster_saved": return "Affiche mise à jour";
+                          case "pick_shortcut": return "Choisir raccourci";
+                          case "clear_slot": return "Vider";
+                          case "bind_title": return "Associer à ";
+                          case "bound_toast": return "Associé à ";
+                          case "unbound_toast": return "Dissocié ";
+                          case "style_0": return "Shashti Moderne";
+                          case "style_1": return "DVB Classique";
+                          case "style_2": return "Shashti 3";
+                          case "style_3": return "MODE ICONE";
+                          case "bg_0": return "Bleu royal violet";
+                          case "bg_1": return "Noir profond";
+                          case "bg_2": return "Émeraude nuit";
+                          case "bg_3": return "Fond DVB";
+                          case "bg_4": return "Image perso";
+                          case "fc_white": return "Blanc classique";
+                          case "fc_cyan": return "Cyan néon";
+                          case "fc_red": return "Rouge vif";
+                          case "fc_gold": return "Or royal";
+                          case "fc_green": return "Émeraude";
+                          case "fc_purple": return "Violet néon";
+                          case "fc_rgb": return "RGB vivant";
+                          case "anim_zoom": return "Zoom + Reflet";
+                          case "anim_pulse": return "Pulsation";
+                          case "anim_hop": return "Bond léger";
+                          case "anim_rgb": return "RGB vivant";
+                          case "anim_calm": return "Calme";
+                          case "anim_wave": return "Vague verre";
+                          case "rad_0": return "Net (2dp)";
+                          case "rad_1": return "Équilibré (4dp)";
+                          case "rad_2": return "Doux (10dp)";
+                          case "rad_3": return "Arrondi (16dp)";
+                          case "dim_0": return "Clair (100%)";
+                          case "dim_1": return "Léger (92%)";
+                          case "dim_2": return "Moyen (82%)";
+                          case "dim_3": return "Cinéma (70%)";
+                          case "poster_classic_nf": return "Classique: NETFLIX";
+                          case "poster_classic_yt": return "Classique: YouTube";
+                          case "poster_online": return "Moderne: ONLINE TV";
+                          case "poster_movies": return "Moderne: MOVIES";
+                          case "poster_series": return "Moderne: SERIES";
+                          case "poster_anime": return "Moderne: Animi";
+                          case "poster_ar": return "Moderne: ARABIC";
+                          case "poster_ku": return "Moderne: KURDISH";
+                          case "poster_sp": return "Moderne: SPORT";
+                          case "poster_kd": return "Moderne: KIDS";
+                          case "card_online": return "ONLINE TV";
+                          case "card_movies": return "MOVIES";
+                          case "card_series": return "SERIES";
+                          case "card_anime": return "Animi";
+                          case "card_ar": return "ARABIC";
+                          case "card_ku": return "KURDISH";
+                          case "card_sp": return "SPORT";
+                          case "card_kd": return "KIDS";
                           default: return key;
                       }
                   }
@@ -566,6 +857,92 @@ jobs:
                       case "save": return "حفظ";
                       case "on": return "مفعّل";
                       case "off": return "مخفي";
+                      case "install": return "التثبيت";
+                      case "channel": return "القنوات";
+                      case "settings": return "الإعدادات";
+                      case "dvb_s2": return "DVB S2";
+                      case "dvb_setting": return "إعدادات DVB";
+                      case "launcher": return "اللانشر";
+                      case "network": return "الشبكة";
+                      case "other": return "OTHER";
+                      case "home": return "الرئيسية";
+                      case "apps": return "التطبيقات";
+                      case "all_apps": return "كل التطبيقات";
+                      case "market": return "المتجر";
+                      case "filemanager": return "الملفات";
+                      case "power_mode": return "وضع الطاقة";
+                      case "channel_editor": return "محرر القنوات";
+                      case "scrambled": return "المشفر";
+                      case "transfer_data": return "نقل البيانات";
+                      case "sw_update": return "تحديث النظام";
+                      case "usb_mgr": return "إدارة USB";
+                      case "last_update": return "آخر تحديث : MODE ICONE";
+                      case "no_data": return "لا توجد بيانات";
+                      case "shortcuts_title": return "الاختصارات";
+                      case "shortcut_prefix": return "اختصار";
+                      case "delete_hint": return "اضغط OK لثانيتين للحذف";
+                      case "del_app": return "حذف التطبيق";
+                      case "rem_list": return "إزالة من القائمة";
+                      case "no_apps": return "لا توجد تطبيقات متاحة";
+                      case "cant_open": return "تعذر الفتح";
+                      case "glide_missing": return "تطبيق Glide غير مثبت";
+                      case "choose_image": return "اختر صورة";
+                      case "restore_all": return "استعادة الكل";
+                      case "bg_saved": return "تم حفظ الخلفية";
+                      case "poster_saved": return "تم تحديث البوستر";
+                      case "pick_shortcut": return "اختيار تطبيق للاختصار";
+                      case "clear_slot": return "تفريغ";
+                      case "bind_title": return "تخصيص تطبيق لـ ";
+                      case "bound_toast": return "تم الربط بـ: ";
+                      case "unbound_toast": return "تم إلغاء تخصيص ";
+                      case "style_0": return "نمط شاشتي الحديث";
+                      case "style_1": return "نمط DVB الكلاسيكي";
+                      case "style_2": return "نمط شاشتي 3 (Main Menu)";
+                      case "style_3": return "MODE ICONE";
+                      case "bg_0": return "أزرق ملكي بنفسجي";
+                      case "bg_1": return "أسود داكن";
+                      case "bg_2": return "زمردي ليلي";
+                      case "bg_3": return "خلفية DVB الأصلية";
+                      case "bg_4": return "خلفية مخصصة من جهازي";
+                      case "fc_white": return "أبيض كلاسيكي";
+                      case "fc_cyan": return "سماوي نيون";
+                      case "fc_red": return "أحمر ناري";
+                      case "fc_gold": return "ذهبي ملكي";
+                      case "fc_green": return "أخضر زمردي";
+                      case "fc_purple": return "بنفسجي نيون";
+                      case "fc_rgb": return "RGB متدرج حي";
+                      case "anim_zoom": return "تكبير + لمعة";
+                      case "anim_pulse": return "نبض وتوهج";
+                      case "anim_hop": return "قفزة خفيفة";
+                      case "anim_rgb": return "تدرج RGB حي";
+                      case "anim_calm": return "هادئ بدون تكبير";
+                      case "anim_wave": return "موجة زجاجية";
+                      case "rad_0": return "حاد (2dp)";
+                      case "rad_1": return "متوازن (4dp)";
+                      case "rad_2": return "ناعم (10dp)";
+                      case "rad_3": return "دائري جداً (16dp)";
+                      case "dim_0": return "صافي (100%)";
+                      case "dim_1": return "خفيف (92%)";
+                      case "dim_2": return "متوسط (82%)";
+                      case "dim_3": return "سينمائي (70%)";
+                      case "poster_classic_nf": return "كلاسيكي: NETFLIX";
+                      case "poster_classic_yt": return "كلاسيكي: YouTube";
+                      case "poster_online": return "حديث: ONLINE TV";
+                      case "poster_movies": return "حديث: MOVIES";
+                      case "poster_series": return "حديث: SERIES";
+                      case "poster_anime": return "حديث: Animi";
+                      case "poster_ar": return "حديث: ARABIC";
+                      case "poster_ku": return "حديث: KURDISH";
+                      case "poster_sp": return "حديث: SPORT";
+                      case "poster_kd": return "حديث: KIDS";
+                      case "card_online": return "ONLINE TV";
+                      case "card_movies": return "MOVIES";
+                      case "card_series": return "SERIES";
+                      case "card_anime": return "Animi";
+                      case "card_ar": return "ARABIC";
+                      case "card_ku": return "KURDISH";
+                      case "card_sp": return "SPORT";
+                      case "card_kd": return "KIDS";
                       default: return key;
                   }
               }
@@ -589,7 +966,7 @@ jobs:
 
               int animEffectIdx() {
                   int idx = prefs.getInt("anim_effect", 0);
-                  return Math.max(0, Math.min(ANIM_EFFECT_NAMES.length - 1, idx));
+                  return Math.max(0, Math.min(5, idx));
               }
 
               float uiScale() {
@@ -674,6 +1051,11 @@ jobs:
                       choreographer.removeFrameCallback(activePulseCb);
                       activePulseCb = null;
                   }
+                  if (activePulseGlow != null) {
+                      activePulseGlow.setAlpha(0f);
+                      activePulseGlow.setVisibility(View.INVISIBLE);
+                      activePulseGlow = null;
+                  }
               }
 
               void refreshFocusBordersColor() {
@@ -683,21 +1065,20 @@ jobs:
                   }
               }
 
-              void startForcedPulse(final View glow, final View border) {
+              void startForcedPulse(final View glow) {
                   stopPulseLoop();
                   final int fx = animEffectIdx();
-                  if (glow == null || fx == 4) return;
+                  if (glow == null || fx != 1) return;
 
+                  activePulseGlow = glow;
                   final long start = SystemClock.uptimeMillis();
                   activePulseCb = new Choreographer.FrameCallback() {
                       @Override public void doFrame(long frameTimeNanos) {
-                          if (isFinishing() || isDestroyed() || activePulseCb != this) return;
+                          if (isFinishing() || isDestroyed() || activePulseCb != this || activePulseGlow != glow) return;
                           long elapsed = SystemClock.uptimeMillis() - start;
-                          float phase = (elapsed % 1300L) / 1300f;
+                          float phase = (elapsed % 1500L) / 1500f;
                           float wave = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2.0);
-                          float baseAlpha = (fx == 1) ? 0.16f : (fx == 5 ? 0.11f : 0.06f);
-                          float amp = (fx == 1) ? 0.16f : (fx == 5 ? 0.14f : 0.08f);
-                          glow.setAlpha(baseAlpha + wave * amp);
+                          glow.setAlpha(0.08f + wave * 0.12f);
                           choreographer.postFrameCallback(this);
                       }
                   };
@@ -708,18 +1089,18 @@ jobs:
               void playForcedSweep(final View sweep) {
                   if (sweep == null) return;
                   final int fx = animEffectIdx();
-                  if (fx == 4) {
+                  if (fx == 4 || fx == 1) {
                       sweep.setVisibility(View.INVISIBLE);
                       return;
                   }
                   stopViewAnim(viewSweepCbs, sweep);
                   final float fromX = -dp(95);
                   final float toX = dp(220);
-                  final float peakAlpha = (fx == 5) ? 0.42f : ((fx == 1) ? 0.30f : 0.20f);
+                  final float peakAlpha = (fx == 5) ? 0.30f : 0.18f;
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(fromX);
                   sweep.setAlpha(peakAlpha);
-                  long dur = (fx == 5) ? 520L : 360L;
+                  long dur = (fx == 5) ? 480L : 320L;
                   Choreographer.FrameCallback cb = runForcedAnim(dur, true, new AnimStep() {
                       @Override public void onProgress(float p) {
                           sweep.setTranslationX(fromX + (toX - fromX) * p);
@@ -743,11 +1124,11 @@ jobs:
                   float targetScale = 1f;
                   float targetY = 0f;
                   if (focus) {
-                      if (fx == 4) targetScale = 1.005f;
-                      else if (fx == 1) targetScale = Math.min(1.038f, scaleTo);
-                      else if (fx == 2) { targetScale = Math.min(1.025f, scaleTo); targetY = -dp(3); }
-                      else if (fx == 5) { targetScale = Math.min(1.032f, scaleTo); targetY = -dp(1); }
-                      else targetScale = Math.min(1.025f, scaleTo);
+                      if (fx == 4) targetScale = 1.003f;
+                      else if (fx == 1) targetScale = Math.min(1.028f, scaleTo);
+                      else if (fx == 2) { targetScale = Math.min(1.02f, scaleTo); targetY = -dp(2); }
+                      else if (fx == 5) { targetScale = Math.min(1.024f, scaleTo); targetY = -dp(1); }
+                      else targetScale = Math.min(1.02f, scaleTo);
                   }
 
                   if (art != null) {
@@ -766,18 +1147,19 @@ jobs:
                       }
                       if (glow != null) {
                           int fc = currentFocusColor();
-                          glow.setBackgroundColor((0x1E << 24) | (fc & 0x00FFFFFF));
+                          glow.setBackgroundColor((0x18 << 24) | (fc & 0x00FFFFFF));
+                          glow.setAlpha(0.10f);
                           glow.setVisibility(View.VISIBLE);
                       }
-                      startForcedPulse(glow, border);
+                      startForcedPulse(glow);
                       playForcedSweep(sweep);
                   } else {
-                      stopPulseLoop();
+                      if (activePulseGlow == glow) stopPulseLoop();
                       if (border != null) border.setVisibility(View.INVISIBLE);
                       if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
                   }
 
-                  long dur = focus ? (fx == 2 ? 175L : 135L) : 110L;
+                  long dur = focus ? 120L : 100L;
                   final float finalTargetScale = targetScale;
                   final float finalTargetY = targetY;
                   Choreographer.FrameCallback cb = runForcedAnim(dur, true, new AnimStep() {
@@ -801,7 +1183,7 @@ jobs:
                   }
                   v.setAlpha(0f);
                   v.setTranslationX(fromX);
-                  v.setTranslationY(dp(8));
+                  v.setTranslationY(dp(6));
                   v.setScaleX(fromScale);
                   v.setScaleY(fromScale);
                   v.postDelayed(() -> {
@@ -809,7 +1191,7 @@ jobs:
                       runForcedAnim(durationMs, true, p -> {
                           v.setAlpha(p);
                           v.setTranslationX(fromX * (1f - p));
-                          v.setTranslationY(dp(8) * (1f - p));
+                          v.setTranslationY(dp(6) * (1f - p));
                           float s = fromScale + (1f - fromScale) * p;
                           v.setScaleX(s);
                           v.setScaleY(s);
@@ -850,22 +1232,22 @@ jobs:
 
               void pickAppForCard(final String key, final String label) {
                   if (apps.isEmpty()) {
-                      Toast.makeText(this, "لا توجد تطبيقات متاحة", Toast.LENGTH_SHORT).show();
+                      Toast.makeText(this, tr("no_apps"), Toast.LENGTH_SHORT).show();
                       return;
                   }
                   String[] names = new String[apps.size()];
                   for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).name;
 
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                      .setTitle("تخصيص تطبيق لـ " + label)
+                      .setTitle(tr("bind_title") + label)
                       .setItems(names, (d, which) -> {
                           App chosen = apps.get(which);
                           prefs.edit().putString(cardPrefKey(key), chosen.pkg).apply();
-                          Toast.makeText(this, "تم ربط " + label + " بـ: " + chosen.name, Toast.LENGTH_SHORT).show();
+                          Toast.makeText(this, label + " -> " + tr("bound_toast") + chosen.name, Toast.LENGTH_SHORT).show();
                       })
-                      .setNeutralButton("إلغاء التخصيص", (d, which) -> {
+                      .setNeutralButton(tr("clear_slot"), (d, which) -> {
                           prefs.edit().remove(cardPrefKey(key)).apply();
-                          Toast.makeText(this, "تم إلغاء تخصيص " + label, Toast.LENGTH_SHORT).show();
+                          Toast.makeText(this, tr("unbound_toast") + label, Toast.LENGTH_SHORT).show();
                       })
                       .show();
               }
@@ -873,14 +1255,14 @@ jobs:
               void openCardBindPicker() {
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle(tr("card_bind"))
-                      .setItems(CARD_LABELS, (d, which) -> pickAppForCard(CARD_KEYS[which], CARD_LABELS[which]))
+                      .setItems(cardLabels(), (d, which) -> pickAppForCard(CARD_KEYS[which], cardLabels()[which]))
                       .setNegativeButton(tr("close"), null)
                       .show();
               }
 
               void openDefaultDvbPicker() {
                   if (apps.isEmpty()) {
-                      Toast.makeText(this, "لا توجد تطبيقات متاحة", Toast.LENGTH_SHORT).show();
+                      Toast.makeText(this, tr("no_apps"), Toast.LENGTH_SHORT).show();
                       return;
                   }
                   String[] names = new String[apps.size()];
@@ -920,7 +1302,7 @@ jobs:
                   int cur = focusColorIdx();
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle(tr("focus_color"))
-                      .setSingleChoiceItems(FOCUS_COLOR_NAMES, cur, (dialog, idx) -> {
+                      .setSingleChoiceItems(focusColorNames(), cur, (dialog, idx) -> {
                           prefs.edit().putInt("focus_color", idx).apply();
                           refreshFocusBordersColor();
                           dialog.dismiss();
@@ -934,7 +1316,8 @@ jobs:
                   int cur = animEffectIdx();
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle(tr("anim"))
-                      .setSingleChoiceItems(ANIM_EFFECT_NAMES, cur, (dialog, idx) -> {
+                      .setSingleChoiceItems(animEffectNames(), cur, (dialog, idx) -> {
+                          stopPulseLoop();
                           prefs.edit().putInt("anim_effect", idx).apply();
                           dialog.dismiss();
                           openLauncherSettings();
@@ -990,7 +1373,7 @@ jobs:
                   int cur = posterRadiusIdx();
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle(tr("poster_radius"))
-                      .setSingleChoiceItems(POSTER_RADIUS_NAMES, cur, (dialog, idx) -> {
+                      .setSingleChoiceItems(posterRadiusNames(), cur, (dialog, idx) -> {
                           prefs.edit().putInt("poster_radius_idx", idx).apply();
                           dialog.dismiss();
                           if (glassSettingsDialog != null) glassSettingsDialog.dismiss();
@@ -1004,7 +1387,7 @@ jobs:
                   int cur = posterDimIdx();
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle(tr("poster_dim"))
-                      .setSingleChoiceItems(POSTER_DIM_NAMES, cur, (dialog, idx) -> {
+                      .setSingleChoiceItems(posterDimNames(), cur, (dialog, idx) -> {
                           prefs.edit().putInt("poster_dim_idx", idx).apply();
                           dialog.dismiss();
                           if (glassSettingsDialog != null) glassSettingsDialog.dismiss();
@@ -1068,8 +1451,8 @@ jobs:
                       glassSettingsDialog.dismiss();
                   }
 
-                  final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي", "نمط شاشتي 3 (Main Menu)", "MODE ICONE" };
-                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "خلفية DVB الأصلية", "خلفية مخصصة من جهازي" };
+                  final String[] sNames = styleNames();
+                  final String[] bNames = bgNames();
                   final String[] scaleNames = { "85%", "92%", "100%", "108%" };
 
                   final int defaultBg = launcherStyle() == 1 ? 3 : 0;
@@ -1077,14 +1460,14 @@ jobs:
                   String curLang = langCode();
                   for (int i = 0; i < LANG_CODES.length; i++) if (LANG_CODES[i].equals(curLang)) langIdx = i;
                   String langCurrent = LANG_LABELS[langIdx];
-                  String styleCurrent = styleNames[Math.max(0, Math.min(3, launcherStyle()))];
-                  String bgCurrent = bgNames[Math.max(0, Math.min(4, prefs.getInt("bg_theme", defaultBg)))];
+                  String styleCurrent = sNames[Math.max(0, Math.min(3, launcherStyle()))];
+                  String bgCurrent = bNames[Math.max(0, Math.min(4, prefs.getInt("bg_theme", defaultBg)))];
                   String scaleCurrent = scaleNames[Math.max(0, Math.min(3, prefs.getInt("ui_scale_idx", 2)))];
-                  String focusColorCurrent = FOCUS_COLOR_NAMES[focusColorIdx()];
-                  String animEffectCurrent = ANIM_EFFECT_NAMES[animEffectIdx()];
+                  String focusColorCurrent = focusColorNames()[focusColorIdx()];
+                  String animEffectCurrent = animEffectNames()[animEffectIdx()];
                   String posterPctCurrent = posterScalePercent() + "%";
-                  String posterRadiusCurrent = POSTER_RADIUS_NAMES[posterRadiusIdx()];
-                  String posterDimCurrent = POSTER_DIM_NAMES[posterDimIdx()];
+                  String posterRadiusCurrent = posterRadiusNames()[posterRadiusIdx()];
+                  String posterDimCurrent = posterDimNames()[posterDimIdx()];
                   App dvbApp = findAppByPkg(prefs.getString("default_dvb_pkg", ""));
                   String dvbCurrent = dvbApp != null ? dvbApp.name : "Auto";
 
@@ -1123,7 +1506,7 @@ jobs:
                           int cur = Math.max(0, Math.min(3, launcherStyle()));
                           new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
                               .setTitle(tr("style"))
-                              .setSingleChoiceItems(styleNames, cur, (dialog, idx) -> {
+                              .setSingleChoiceItems(sNames, cur, (dialog, idx) -> {
                                   prefs.edit().putInt("launcher_style", idx).putInt("bg_theme", idx == 1 ? 3 : 0).apply();
                                   dialog.dismiss();
                                   dlg.dismiss();
@@ -1145,7 +1528,7 @@ jobs:
                           int cur = prefs.getInt("bg_theme", defaultBg);
                           new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
                               .setTitle(tr("bg"))
-                              .setSingleChoiceItems(bgNames, cur, (dialog, idx) -> {
+                              .setSingleChoiceItems(bNames, cur, (dialog, idx) -> {
                                   if (idx == 4 && !customBgFile().exists()) {
                                       dialog.dismiss();
                                       pickImageFromDevice(REQ_PICK_BG);
@@ -1193,7 +1576,7 @@ jobs:
                       appleGlassRow(tr("other_manage"), "", () -> choose("OTHER_CUSTOM")),
                       appleGlassRow(tr("other_clear"), "", () -> {
                           prefs.edit().remove("cat_OTHER_CUSTOM").apply();
-                          Toast.makeText(MainActivity.this, "OTHER", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(MainActivity.this, tr("other"), Toast.LENGTH_SHORT).show();
                       }),
                       appleGlassRow(tr("reset"), "", () -> {
                           File bg = customBgFile();
@@ -1254,7 +1637,7 @@ jobs:
                       ImageView art = new ImageView(this);
                       art.setScaleType(ImageView.ScaleType.CENTER_CROP);
                       art.setImageDrawable(fullArt);
-                      if ("All Apps".equals(title)) iconeAllAppsPreview = art;
+                      if (tr("all_apps").equals(title)) iconeAllAppsPreview = art;
                       f.addView(art, new FrameLayout.LayoutParams(-1, -1));
                   } else {
                       f.setBackground(solidShape(c1, c2, 2, false));
@@ -1295,7 +1678,7 @@ jobs:
 
                   f.setOnFocusChangeListener((v, focus) -> {
                       border.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      forceFocusAnim(v, focus, 1.03f, col, null, border, null);
+                      forceFocusAnim(v, focus, 1.025f, col, null, border, null);
                   });
                   f.setOnClickListener(v -> run.run());
                   return f;
@@ -1381,7 +1764,7 @@ jobs:
 
                   LinearLayout weatherBox = box(true, false);
                   weatherBox.addView(text("Baghdad  17°C  ☁", 21, Color.WHITE, false));
-                  weatherBox.addView(text("Last Update : MODE ICONE", 10, 0xFF94A3B8, false));
+                  weatherBox.addView(text(tr("last_update"), 10, 0xFF94A3B8, false));
                   topBar.addView(weatherBox, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock clock = new TextClock(this);
@@ -1393,34 +1776,35 @@ jobs:
                   topBar.addView(clock);
                   page.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-                  page.addView(text("Apps", 15, 0xFFE2E8F0, false));
+                  page.addView(text(tr("apps"), 15, 0xFFE2E8F0, false));
                   LinearLayout appsRow = box(false, false);
-                  View allAppsCard = iconeTile("All Apps", "", null, 0xFF0F2D46, 0xFF091B2B, false, buildAllAppsPreviewDrawable(), () -> show(null));
+                  String allAppsLbl = tr("all_apps");
+                  View allAppsCard = iconeTile(allAppsLbl, "", null, 0xFF0F2D46, 0xFF091B2B, false, buildAllAppsPreviewDrawable(), () -> show(null));
                   LinearLayout.LayoutParams allLp = new LinearLayout.LayoutParams(dp(230), -1);
                   allLp.setMargins(dp(4), dp(3), dp(4), dp(3));
                   appsRow.addView(allAppsCard, allLp);
 
-                  add(appsRow, iconeTile("Market", "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, this::store), 1.18f, 3);
+                  add(appsRow, iconeTile(tr("market"), "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, this::store), 1.18f, 3);
                   add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, this::youtube), 1.18f, 3);
                   add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchChannel("البث المباشر")), 1.18f, 3);
                   page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.62f));
 
                   page.addView(text("DVB", 15, 0xFFE2E8F0, false));
                   LinearLayout dvbRow = box(false, false);
-                  add(dvbRow, iconeTile("الاعدادات", "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1.15f, 3);
-                  add(dvbRow, iconeTile("Channel Editor", "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1.15f, 3);
-                  add(dvbRow, iconeTile("مشفر", "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, this::launchGlide), 1.15f, 3);
-                  add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
-                  add(dvbRow, iconeTile("تحميل السوفتوير", "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, this::openLauncherSettings), 1.15f, 3);
-                  add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("settings"), "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("scrambled"), "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, this::launchGlide), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("transfer_data"), "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("sw_update"), "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, this::openLauncherSettings), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("usb_mgr"), "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
                   page.addView(dvbRow, new LinearLayout.LayoutParams(-1, 0, 1.42f));
 
                   page.addView(text("Android", 14, 0xFFE2E8F0, false));
                   LinearLayout androidRow = box(false, false);
-                  add(androidRow, iconeTile("الاعدادات", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
-                  add(androidRow, iconeTile("Launcher", "", null, 0xFF1F2937, 0xFF111827, false, null, this::openLauncherSettings), 1f, 3);
+                  add(androidRow, iconeTile(tr("settings"), "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
+                  add(androidRow, iconeTile(tr("launcher"), "", null, 0xFF1F2937, 0xFF111827, false, null, this::openLauncherSettings), 1f, 3);
                   add(androidRow, iconeTile("Google Play", "", playStoreLogoDrawable(), 0xFF1F2937, 0xFF111827, false, null, this::store), 1f, 3);
-                  add(androidRow, iconeTile("Power Mode", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
+                  add(androidRow, iconeTile(tr("power_mode"), "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
                   page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.34f));
 
                   allAppsCard.requestFocus();
@@ -1470,7 +1854,7 @@ jobs:
                   wrap.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
                   wrap.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
-                  wrap.setOnFocusChangeListener((v, f) -> forceFocusAnim(v, f, 1.03f, ic, glow, border, sweep));
+                  wrap.setOnFocusChangeListener((v, f) -> forceFocusAnim(v, f, 1.025f, ic, glow, border, sweep));
                   wrap.setOnClickListener(v -> run.run());
                   return wrap;
               }
@@ -1570,7 +1954,7 @@ jobs:
 
                   col.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 12, true) : null);
-                      forceFocusAnim(v, f, 1.04f, ic, null, null, null);
+                      forceFocusAnim(v, f, 1.03f, ic, null, null, null);
                   });
                   col.setOnClickListener(v -> run.run());
                   return col;
@@ -1597,7 +1981,7 @@ jobs:
                   topBar.setGravity(Gravity.CENTER_VERTICAL);
                   topBar.setPadding(dp(10), dp(2), dp(10), dp(8));
 
-                  TextView netStatus = text("☁  No Data!", 14, Color.WHITE, false);
+                  TextView netStatus = text("☁  " + tr("no_data"), 14, Color.WHITE, false);
                   topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock topClock = new TextClock(this);
@@ -1612,11 +1996,11 @@ jobs:
 
                   LinearLayout center = box(false, false);
                   LinearLayout leftCol = box(true, false);
-                  View installBtn = classicSideBtn("Installation", classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, this::store);
+                  View installBtn = classicSideBtn(tr("install"), classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, this::store);
                   add(leftCol, installBtn, 1f, 5);
-                  add(leftCol, classicSideBtn("Channel", classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
-                  add(leftCol, classicSideBtn("DVB Setting", classicSideIcon(2), 0xFFF39C12, 0xFFD68910, this::launchGlide), 1f, 5);
-                  add(leftCol, classicSideBtn("Other", classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("dvb_setting"), classicSideIcon(2), 0xFFF39C12, 0xFFD68910, this::launchGlide), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("other"), classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
 
                   Drawable moviesArt = posterOrCustom("classic_netflix");
@@ -1634,7 +2018,7 @@ jobs:
 
                   LinearLayout botCards = box(false, false);
                   add(botCards, classicCard("Google Play", "▶", 0xFFF5F7FA, 0xFFD7E0EC, 0xFF1F2937, false, null, playStoreLogoDrawable(), this::store), 1f, 5);
-                  add(botCards, classicCard("Filemanager", "📁", 0xFF13A3E8, 0xFF0A7EC2, Color.WHITE, false, null, null, () -> show("USB والملفات")), 1f, 5);
+                  add(botCards, classicCard(tr("filemanager"), "📁", 0xFF13A3E8, 0xFF0A7EC2, Color.WHITE, false, null, null, () -> show("USB والملفات")), 1f, 5);
                   add(botCards, classicCard("KODI", "❖", 0xFF122636, 0xFF0A141E, 0xFF38BDF8, false, null, null,
                       () -> launchApp("kodi", "https://kodi.tv")), 1f, 5);
                   add(rightArea, botCards, 1f, 2);
@@ -1645,13 +2029,13 @@ jobs:
                   LinearLayout dock = box(false, false);
                   dock.setGravity(Gravity.CENTER);
                   dock.setPadding(0, dp(10), 0, 0);
-                  dock.addView(classicDockItem("Home", "⌂", this::closeAppsLayer));
-                  dock.addView(classicDockItem("Apps", "▦", () -> {
+                  dock.addView(classicDockItem(tr("home"), "⌂", this::closeAppsLayer));
+                  dock.addView(classicDockItem(tr("apps"), "▦", () -> {
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                       show(null);
                   }));
-                  dock.addView(classicDockItem("Launcher", "🎛", this::openLauncherSettings));
-                  dock.addView(classicDockItem("Settings", "⚙", () -> open(new Intent(Settings.ACTION_SETTINGS))));
+                  dock.addView(classicDockItem(tr("launcher"), "🎛", this::openLauncherSettings));
+                  dock.addView(classicDockItem(tr("settings"), "⚙", () -> open(new Intent(Settings.ACTION_SETTINGS))));
                   page.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
                   forceEntrance(leftCol, -dp(24), 0.97f, 20L, 260L);
@@ -1769,11 +2153,12 @@ jobs:
                   t.setPadding(dp(9), 0, 0, 0);
                   row.addView(t);
 
+                  final GradientDrawable fg = solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true);
+                  liveFocusBorders.add(fg);
+
                   row.setOnFocusChangeListener((v, f) -> {
-                      GradientDrawable fg = solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true);
-                      liveFocusBorders.add(fg);
                       v.setBackground(f ? fg : null);
-                      forceFocusAnim(v, f, 1.03f, ic, null, null, null);
+                      forceFocusAnim(v, f, 1.025f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -1825,9 +2210,9 @@ jobs:
                       tileBg.setStroke(dp(focus ? 2 : 1), focus ? fc : 0x66FFFFFF);
                       if (focus && subLabel != null) {
                           subLabel.setText(slotTitle(idx));
-                          runForcedAnim(200L, true, p -> subLabel.setAlpha(0.35f + 0.65f * p), null);
+                          runForcedAnim(180L, true, p -> subLabel.setAlpha(0.45f + 0.55f * p), null);
                       }
-                      forceFocusAnim(v, focus, 1.05f, img, glow, ring, null);
+                      forceFocusAnim(v, focus, 1.04f, img, glow, ring, null);
                   });
 
                   f.setOnClickListener(v -> {
@@ -1877,7 +2262,7 @@ jobs:
                   t.setGravity(Gravity.CENTER);
                   boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  boxTile.setOnFocusChangeListener((v, f) -> forceFocusAnim(v, f, 1.03f, t, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> forceFocusAnim(v, f, 1.025f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -1916,12 +2301,12 @@ jobs:
                   LinearLayout side = box(true, false);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
-                      sideItem("Installation", "⚙", 0xFF4CAF50, this::store),
-                      sideItem("Channel", "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
-                      sideItem("Settings", "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
-                      sideItem("DVB S2", "📡", 0xFF1E88E5, this::launchGlide),
-                      sideItem("Launcher", "🎛", 0xFF7E57C2, this::openLauncherSettings),
-                      sideItem("Network", "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
+                      sideItem(tr("install"), "⚙", 0xFF4CAF50, this::store),
+                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
+                      sideItem(tr("settings"), "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
+                      sideItem(tr("dvb_s2"), "📡", 0xFF1E88E5, this::launchGlide),
+                      sideItem(tr("launcher"), "🎛", 0xFF7E57C2, this::openLauncherSettings),
+                      sideItem(tr("network"), "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
                   };
                   for (View v : sides) {
                       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
@@ -1947,18 +2332,18 @@ jobs:
                   float pScale = posterScale();
 
                   LinearLayout row1 = box(false, false);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
+                  FrameLayout onlineTv = card("ONLINE TV", tr("card_online"), 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f * pScale, 4);
-                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f * pScale, 4);
-                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f * pScale, 4);
-                  add(row1, card("Animi", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f * pScale, 4);
+                  add(row1, card("MOVIES", tr("card_movies"), 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f * pScale, 4);
+                  add(row1, card("SERIES", tr("card_series"), 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f * pScale, 4);
+                  add(row1, card("Animi", tr("card_anime"), 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f * pScale, 4);
                   add(middle, row1, 2.15f * pScale, 4);
 
                   LinearLayout row2 = box(false, false);
-                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, arabicArt, arabicArt != null), 1f * pScale, 4);
-                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, kurdishArt, kurdishArt != null), 1f * pScale, 4);
-                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, sportArt, sportArt != null), 1f * pScale, 4);
-                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, kidsArt, kidsArt != null), 1f * pScale, 4);
+                  add(row2, card("ARABIC", tr("card_ar"), 5, 0xFFC98A2B, 0xFF3E2208, true, true, arabicArt, arabicArt != null), 1f * pScale, 4);
+                  add(row2, card("KURDISH", tr("card_ku"), 6, 0xFF2A7FA8, 0xFF081A2E, true, true, kurdishArt, kurdishArt != null), 1f * pScale, 4);
+                  add(row2, card("SPORT", tr("card_sp"), 7, 0xFF424222, 0xFF101008, true, true, sportArt, sportArt != null), 1f * pScale, 4);
+                  add(row2, card("KIDS", tr("card_kd"), 8, 0xFF2A8AE0, 0xFF0A245E, true, true, kidsArt, kidsArt != null), 1f * pScale, 4);
                   add(middle, row2, 1.25f * pScale, 4);
 
                   LinearLayout row3 = box(false, false);
@@ -1966,7 +2351,7 @@ jobs:
                   add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, this::youtube), 1f, 4);
                   add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, this::store), 1f, 4);
                   add(row3, bottomTile("Netflix", 0xFFB71C1C, 0xFF2B0606, Color.WHITE, false, () -> launchApp("netflix", "https://www.netflix.com")), 1f, 4);
-                  add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
+                  add(row3, bottomTile("▦  " + tr("other"), 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
                   add(middle, row3, 0.9f, 4);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
 
@@ -1992,7 +2377,7 @@ jobs:
                   date.setPadding(0, dp(2), 0, dp(6));
                   right.addView(date);
 
-                  TextView sub = text("اختصارات", 11, 0xFFB0B0B0, false);
+                  TextView sub = text(tr("shortcuts_title"), 11, 0xFFB0B0B0, false);
                   sub.setGravity(Gravity.CENTER);
                   sub.setSingleLine();
                   sub.setEllipsize(TextUtils.TruncateAt.END);
@@ -2079,7 +2464,7 @@ jobs:
 
               void open(Intent i) {
                   try { startActivity(i); }
-                  catch (Exception e) { Toast.makeText(this, "تعذر الفتح", Toast.LENGTH_SHORT).show(); }
+                  catch (Exception e) { Toast.makeText(this, tr("cant_open"), Toast.LENGTH_SHORT).show(); }
               }
 
               void launchGlide() {
@@ -2096,7 +2481,7 @@ jobs:
                           return;
                       }
                   }
-                  Toast.makeText(this, "تطبيق Glide غير مثبت", Toast.LENGTH_SHORT).show();
+                  Toast.makeText(this, tr("glide_missing"), Toast.LENGTH_SHORT).show();
               }
 
               void launchChannel(String fallbackCat) {
@@ -2117,7 +2502,7 @@ jobs:
                       }
                   }
                   if (fallbackCat != null) show(fallbackCat);
-                  else Toast.makeText(this, "تطبيق Glide غير مثبت", Toast.LENGTH_SHORT).show();
+                  else Toast.makeText(this, tr("glide_missing"), Toast.LENGTH_SHORT).show();
               }
 
               void launchApp(String keyword, String fallbackUrl) {
@@ -2167,9 +2552,8 @@ jobs:
                       for (App a : apps) if (s.contains(a.pkg)) list.add(a);
                   }
 
-                  final boolean classicApps = (launcherStyle() == 1);
-                  final int cols = classicApps ? 4 : 5;
-                  final int rows = classicApps ? 2 : 3;
+                  final int cols = 5;
+                  final int rows = 3;
                   final int pageSize = cols * rows;
                   final int totalPages = Math.max(1, (int) Math.ceil(list.size() / (double) pageSize));
                   final int[] page = { 0 };
@@ -2177,22 +2561,28 @@ jobs:
                   FrameLayout rootOverlay = new FrameLayout(this);
                   rootOverlay.setClickable(true);
                   rootOverlay.setFocusable(false);
-                  rootOverlay.setBackground(buildBackgroundDrawable());
-                  rootOverlay.setPadding(dp(28), dp(22), dp(28), dp(18));
+                  rootOverlay.setBackground(new GradientDrawable(
+                      GradientDrawable.Orientation.TL_BR,
+                      new int[] { 0xE60A0E17, 0xCC060911, 0xE60B101B }
+                  ));
+                  rootOverlay.setPadding(dp(34), dp(24), dp(34), dp(22));
+                  if (isRtlLang()) rootOverlay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-                  LinearLayout pageShell = box(true, true);
+                  LinearLayout pageShell = box(true, false);
+                  pageShell.setBackground(appleGlassPanelDrawable());
+                  pageShell.setPadding(dp(22), dp(16), dp(22), dp(16));
                   rootOverlay.addView(pageShell, new FrameLayout.LayoutParams(-1, -1));
 
                   LinearLayout topBar = box(false, false);
                   topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setPadding(dp(24), dp(2), dp(24), dp(6));
-                  TextView netStatus = text("☁  No Data!", 15, Color.WHITE, false);
-                  topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
+                  topBar.setPadding(dp(8), dp(2), dp(8), dp(10));
 
-                  if (!classicApps) {
-                      TextView title = text(cat == null ? "OTHER" : cat, 16, Color.WHITE, true);
-                      topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-                  }
+                  TextView title = text(cat == null ? tr("other") : cat, 20, Color.WHITE, true);
+                  topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  TextView hint = text(tr("delete_hint"), 12, 0xFF94A3B8, false);
+                  hint.setPadding(dp(12), 0, dp(12), 0);
+                  topBar.addView(hint);
 
                   TextClock topClock = new TextClock(this);
                   String fmt = isClock24h() ? "HH:mm" : "hh:mm a";
@@ -2204,62 +2594,39 @@ jobs:
                   topBar.addView(topClock);
                   pageShell.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
-                  TextView hint = text("Press <OK> 2 sec to Delete", 12, 0xFFE2E8F0, false);
-                  hint.setGravity(Gravity.END);
-                  hint.setPadding(0, 0, dp(72), dp(6));
-                  pageShell.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+                  final TextView pageInfo = text("1 / " + totalPages, 13, 0xFFE2E8F0, true);
+                  final TextView prevBtn = text("◀", 16, Color.WHITE, true);
+                  final TextView nextBtn = text("▶", 16, Color.WHITE, true);
 
-                  int dm = getResources().getDisplayMetrics().widthPixels;
-                  int gridTargetW = classicApps ? Math.min(dp(860), (int) (dm * 0.78f)) : -1;
-
-                  LinearLayout shell = box(true, true);
-                  LinearLayout.LayoutParams shellLp = new LinearLayout.LayoutParams(gridTargetW, 0, 1f);
-                  shellLp.gravity = Gravity.CENTER_HORIZONTAL;
-                  shell.setPadding(dp(6), dp(4), dp(6), dp(4));
-
-                  final TextView pageInfo = text("1/" + totalPages, 14, 0xFFFFFFFF, true);
-                  final TextView prevBtn = text("⌃", 18, Color.WHITE, true);
-                  final TextView nextBtn = text("⌄", 18, Color.WHITE, true);
-
-                  LinearLayout gridRowWrap = box(false, true);
                   final LinearLayout gridBox = box(true, true);
-                  gridRowWrap.addView(gridBox, new LinearLayout.LayoutParams(0, -1, 1f));
+                  pageShell.addView(gridBox, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-                  LinearLayout pagerCol = box(true, false);
-                  pagerCol.setGravity(Gravity.CENTER);
-                  pagerCol.setPadding(dp(12), 0, 0, 0);
+                  LinearLayout footer = box(false, false);
+                  footer.setGravity(Gravity.CENTER);
+                  footer.setPadding(0, dp(12), 0, 0);
 
                   prevBtn.setGravity(Gravity.CENTER);
                   prevBtn.setFocusable(true);
                   prevBtn.setClickable(true);
-                  prevBtn.setBackground(solidShape(0x33FFFFFF, 0x11FFFFFF, 6, false));
-                  pagerCol.addView(prevBtn, new LinearLayout.LayoutParams(dp(38), dp(36)));
+                  prevBtn.setBackground(appleTvCardDrawable(false));
+                  footer.addView(prevBtn, new LinearLayout.LayoutParams(dp(56), dp(36)));
 
                   pageInfo.setGravity(Gravity.CENTER);
-                  pageInfo.setPadding(0, dp(8), 0, dp(8));
-                  pagerCol.addView(pageInfo, new LinearLayout.LayoutParams(-2, -2));
+                  pageInfo.setPadding(dp(18), 0, dp(18), 0);
+                  footer.addView(pageInfo, new LinearLayout.LayoutParams(-2, -2));
 
                   nextBtn.setGravity(Gravity.CENTER);
                   nextBtn.setFocusable(true);
                   nextBtn.setClickable(true);
-                  nextBtn.setBackground(solidShape(0x33FFFFFF, 0x11FFFFFF, 6, false));
-                  pagerCol.addView(nextBtn, new LinearLayout.LayoutParams(dp(38), dp(36)));
+                  nextBtn.setBackground(appleTvCardDrawable(false));
+                  footer.addView(nextBtn, new LinearLayout.LayoutParams(dp(56), dp(36)));
 
-                  gridRowWrap.addView(pagerCol, new LinearLayout.LayoutParams(dp(56), -1));
+                  View closeBtn = classicDockItem(tr("close"), "✕", this::closeAppsLayer);
+                  LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-2, -2);
+                  closeLp.leftMargin = dp(24);
+                  footer.addView(closeBtn, closeLp);
 
-                  shell.addView(gridRowWrap, new LinearLayout.LayoutParams(-1, -1));
-                  pageShell.addView(shell, shellLp);
-
-                  LinearLayout dock = box(false, false);
-                  dock.setGravity(Gravity.CENTER);
-                  dock.setPadding(0, dp(12), 0, 0);
-                  dock.addView(classicDockItem("Home", "⌂", this::closeAppsLayer));
-                  dock.addView(classicDockItem("Apps", "▦", () -> {
-                      prefs.edit().remove("cat_OTHER_CUSTOM").apply();
-                      show(null);
-                  }));
-                  dock.addView(classicDockItem("Settings", "⚙", this::openLauncherSettings));
-                  pageShell.addView(dock, new LinearLayout.LayoutParams(-1, -2));
+                  pageShell.addView(footer, new LinearLayout.LayoutParams(-1, -2));
 
                   final View[] firstCellRef = new View[1];
                   final Runnable[] goPage = new Runnable[1];
@@ -2269,7 +2636,7 @@ jobs:
                       gridBox.removeAllViews();
                       firstCellRef[0] = null;
                       int start = page[0] * pageSize;
-                      pageInfo.setText((page[0] + 1) + "/" + totalPages);
+                      pageInfo.setText((page[0] + 1) + " / " + totalPages);
 
                       prevBtn.setAlpha(page[0] > 0 ? 1f : 0.35f);
                       nextBtn.setAlpha(page[0] < totalPages - 1 ? 1f : 0.35f);
@@ -2287,11 +2654,11 @@ jobs:
                                   cell.setClipChildren(true);
                                   cell.setOutlineProvider(new ViewOutlineProvider() {
                                       @Override public void getOutline(View view, Outline outline) {
-                                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(6));
+                                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
                                       }
                                   });
                                   cell.setClipToOutline(true);
-                                  cell.setBackground(classicAppsTile(false));
+                                  cell.setBackground(appleTvCardDrawable(false));
 
                                   LinearLayout content = box(false, true);
                                   content.setGravity(Gravity.CENTER_VERTICAL);
@@ -2300,25 +2667,25 @@ jobs:
                                   ImageView img = new ImageView(MainActivity.this);
                                   img.setImageDrawable(a.icon);
                                   img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                                  content.addView(img, new LinearLayout.LayoutParams(dp(50), dp(50)));
+                                  content.addView(img, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-                                  TextView lbl = text(a.name, 14, Color.WHITE, false);
+                                  TextView lbl = text(a.name, 14, Color.WHITE, true);
                                   lbl.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
                                   lbl.setSingleLine();
                                   lbl.setEllipsize(TextUtils.TruncateAt.END);
-                                  lbl.setPadding(dp(14), 0, 0, 0);
+                                  lbl.setPadding(dp(12), 0, 0, 0);
                                   content.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1f));
 
                                   cell.addView(content, new FrameLayout.LayoutParams(-1, -1));
 
                                   final View rectBorder = new View(MainActivity.this);
-                                  rectBorder.setBackground(borderShape(6, true));
+                                  rectBorder.setBackground(borderShape(16, true));
                                   rectBorder.setVisibility(View.INVISIBLE);
                                   cell.addView(rectBorder, new FrameLayout.LayoutParams(-1, -1));
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
-                                      v.setBackground(classicAppsTile(hasFocus));
-                                      forceFocusAnim(v, hasFocus, 1.03f, img, null, rectBorder, null);
+                                      v.setBackground(appleTvCardDrawable(hasFocus));
+                                      forceFocusAnim(v, hasFocus, 1.025f, img, null, rectBorder, null);
                                   });
                                   cell.setOnClickListener(v -> {
                                       closeAppsLayer();
@@ -2326,7 +2693,7 @@ jobs:
                                   });
                                   cell.setOnLongClickListener(v -> {
                                       String targetCat = cat == null ? "OTHER_CUSTOM" : cat;
-                                      String[] items = new String[] { "حذف التطبيق", "إزالة من القائمة" };
+                                      String[] items = new String[] { tr("del_app"), tr("rem_list") };
                                       new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
                                           .setTitle(a.name)
                                           .setItems(items, (d, n) -> {
@@ -2338,15 +2705,15 @@ jobs:
 
                                   cells[r][c] = cell;
                                   if (firstCellRef[0] == null) firstCellRef[0] = cell;
-                                  add(row, cell, 1f, 5);
+                                  add(row, cell, 1f, 6);
                               } else {
                                   View spacer = new View(MainActivity.this);
-                                  add(row, spacer, 1f, 5);
+                                  add(row, spacer, 1f, 6);
                               }
                           }
                           LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, 0, 1f);
-                          rowLp.topMargin = dp(4);
-                          rowLp.bottomMargin = dp(4);
+                          rowLp.topMargin = dp(5);
+                          rowLp.bottomMargin = dp(5);
                           gridBox.addView(row, rowLp);
                       }
 
@@ -2355,13 +2722,6 @@ jobs:
                               View cur = cells[r][c];
                               if (cur != null) cur.setId(View.generateViewId());
                           }
-                      }
-
-                      View firstTopCell = null;
-                      View firstBotCell = null;
-                      for (int c = 0; c < cols; c++) {
-                          if (firstTopCell == null && cells[0][c] != null) firstTopCell = cells[0][c];
-                          if (firstBotCell == null && cells[rows - 1][c] != null) firstBotCell = cells[rows - 1][c];
                       }
 
                       for (int r = 0; r < rows; r++) {
@@ -2375,28 +2735,17 @@ jobs:
                               else cur.setNextFocusRightId(nextBtn.getId());
 
                               if (r > 0 && cells[r - 1][c] != null) cur.setNextFocusUpId(cells[r - 1][c].getId());
-                              else cur.setNextFocusUpId(prevBtn.getId());
-
                               if (r < rows - 1 && cells[r + 1][c] != null) cur.setNextFocusDownId(cells[r + 1][c].getId());
                               else cur.setNextFocusDownId(nextBtn.getId());
                           }
-                      }
-
-                      if (firstTopCell != null) {
-                          prevBtn.setNextFocusLeftId(firstTopCell.getId());
-                          prevBtn.setNextFocusDownId(nextBtn.getId());
-                      }
-                      if (firstBotCell != null) {
-                          nextBtn.setNextFocusLeftId(firstBotCell.getId());
-                          nextBtn.setNextFocusUpId(prevBtn.getId());
                       }
                   };
 
                   prevBtn.setId(View.generateViewId());
                   nextBtn.setId(View.generateViewId());
 
-                  prevBtn.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(f ? 0x66FFFFFF : 0x33FFFFFF, f ? 0x33FFFFFF : 0x11FFFFFF, 6, f)));
-                  nextBtn.setOnFocusChangeListener((v, f) -> v.setBackground(solidShape(f ? 0x66FFFFFF : 0x33FFFFFF, f ? 0x33FFFFFF : 0x11FFFFFF, 6, f)));
+                  prevBtn.setOnFocusChangeListener((v, f) -> v.setBackground(appleTvCardDrawable(f)));
+                  nextBtn.setOnFocusChangeListener((v, f) -> v.setBackground(appleTvCardDrawable(f)));
 
                   goPage[0] = () -> {
                       renderPage[0].run();
@@ -2420,7 +2769,7 @@ jobs:
                   appsLayer = rootOverlay;
                   appsOpen = true;
                   outerRoot.addView(rootOverlay, new FrameLayout.LayoutParams(-1, -1));
-                  forceEntrance(pageShell, 0f, 0.96f, 0L, 240L);
+                  forceEntrance(pageShell, 0f, 0.96f, 0L, 220L);
                   gridBox.post(() -> {
                       if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
                   });
@@ -2434,7 +2783,7 @@ jobs:
                       names[i] = apps.get(i).name;
                       on[i] = s.contains(apps.get(i).pkg);
                   }
-                  String dialogTitle = "OTHER_CUSTOM".equals(cat) ? "تخصيص قائمة OTHER" : cat;
+                  String dialogTitle = "OTHER_CUSTOM".equals(cat) ? tr("other_manage") : cat;
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(dialogTitle)
                       .setMultiChoiceItems(names, on, (d, i, checked) -> {
                           if (checked) s.add(apps.get(i).pkg); else s.remove(apps.get(i).pkg);
