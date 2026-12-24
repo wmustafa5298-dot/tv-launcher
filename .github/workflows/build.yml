@@ -53,7 +53,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 61; versionName '50.11-GLIDE-OTHER-MENU' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 62; versionName '50.12-GLIDE-OTHER-COMPACT' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -133,6 +133,8 @@ jobs:
               boolean appsOpen = false;
               Runnable appsPrevAction = null;
               Runnable appsNextAction = null;
+              View appsPrevView = null;
+              View appsNextView = null;
 
               static final int REQ_PICK_BG = 101;
               static final int REQ_PICK_POSTER = 102;
@@ -2780,6 +2782,14 @@ jobs:
                               || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS || k == KeyEvent.KEYCODE_MEDIA_REWIND) {
                               if (appsPrevAction != null) { appsPrevAction.run(); return true; }
                           }
+                          if (k == KeyEvent.KEYCODE_DPAD_RIGHT && getCurrentFocus() == appsNextView && appsNextAction != null) {
+                              appsNextAction.run();
+                              return true;
+                          }
+                          if (k == KeyEvent.KEYCODE_DPAD_LEFT && getCurrentFocus() == appsPrevView && appsPrevAction != null) {
+                              appsPrevAction.run();
+                              return true;
+                          }
                       }
                   }
                   return super.dispatchKeyEvent(event);
@@ -2857,6 +2867,8 @@ jobs:
                   appsOpen = false;
                   appsPrevAction = null;
                   appsNextAction = null;
+                  appsPrevView = null;
+                  appsNextView = null;
                   if (appsLayer != null && outerRoot != null) {
                       outerRoot.removeView(appsLayer);
                       appsLayer = null;
@@ -2875,7 +2887,7 @@ jobs:
                       for (App a : apps) if (s.contains(a.pkg)) list.add(a);
                   }
 
-                  final int cols = 5;
+                  final int cols = 4;
                   final int rows = 3;
                   final int pageSize = cols * rows;
                   final int totalPages = Math.max(1, (int) Math.ceil(list.size() / (double) pageSize));
@@ -2884,28 +2896,30 @@ jobs:
                   FrameLayout rootOverlay = new FrameLayout(this);
                   rootOverlay.setClickable(true);
                   rootOverlay.setFocusable(false);
-                  rootOverlay.setBackground(new GradientDrawable(
-                      GradientDrawable.Orientation.TL_BR,
-                      new int[] { 0xE60A0E17, 0xCC060911, 0xE60B101B }
-                  ));
-                  rootOverlay.setPadding(dp(34), dp(24), dp(34), dp(22));
+                  rootOverlay.setBackgroundColor(0x8804070D);
                   if (isRtlLang()) rootOverlay.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+                  int dm = getResources().getDisplayMetrics().widthPixels;
+                  int dh = getResources().getDisplayMetrics().heightPixels;
+                  int panelW = Math.min(dp(760), (int) (dm * 0.78f));
+                  int panelH = (int) (dh * 0.84f);
 
                   LinearLayout pageShell = box(true, false);
                   pageShell.setBackground(appleGlassPanelDrawable());
-                  pageShell.setPadding(dp(22), dp(16), dp(22), dp(16));
-                  rootOverlay.addView(pageShell, new FrameLayout.LayoutParams(-1, -1));
+                  pageShell.setPadding(dp(22), dp(18), dp(22), dp(18));
+                  FrameLayout.LayoutParams shellLp = new FrameLayout.LayoutParams(panelW, panelH, Gravity.CENTER);
+                  rootOverlay.addView(pageShell, shellLp);
 
                   LinearLayout topBar = box(false, false);
                   topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setPadding(dp(8), dp(2), dp(8), dp(10));
+                  topBar.setPadding(dp(4), 0, dp(4), dp(8));
 
+                  LinearLayout titleCol = box(true, false);
                   TextView title = text(cat == null ? tr("other") : cat, 20, Color.WHITE, true);
-                  topBar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-
-                  TextView hint = text(tr("delete_hint"), 12, 0xFF94A3B8, false);
-                  hint.setPadding(dp(12), 0, dp(12), 0);
-                  topBar.addView(hint);
+                  titleCol.addView(title);
+                  TextView hint = text(tr("delete_hint"), 11, 0xFFCBD5E1, false);
+                  titleCol.addView(hint);
+                  topBar.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock topClock = new TextClock(this);
                   String fmt = isClock24h() ? "HH:mm" : "hh:mm a";
@@ -2918,35 +2932,36 @@ jobs:
                   pageShell.addView(topBar, new LinearLayout.LayoutParams(-1, -2));
 
                   final TextView pageInfo = text("1 / " + totalPages, 13, 0xFFE2E8F0, true);
-                  final TextView prevBtn = text("◀", 16, Color.WHITE, true);
-                  final TextView nextBtn = text("▶", 16, Color.WHITE, true);
+                  final TextView prevBtn = text("◀", 15, Color.WHITE, true);
+                  final TextView nextBtn = text("▶", 15, Color.WHITE, true);
+                  appsPrevView = prevBtn;
+                  appsNextView = nextBtn;
 
                   final LinearLayout gridBox = box(true, true);
                   pageShell.addView(gridBox, new LinearLayout.LayoutParams(-1, 0, 1f));
 
                   LinearLayout footer = box(false, false);
-                  footer.setGravity(Gravity.CENTER);
-                  footer.setPadding(0, dp(12), 0, 0);
+                  footer.setGravity(Gravity.CENTER_VERTICAL);
+                  footer.setPadding(0, dp(10), 0, 0);
 
                   prevBtn.setGravity(Gravity.CENTER);
                   prevBtn.setFocusable(true);
                   prevBtn.setClickable(true);
-                  prevBtn.setBackground(appleTvCardDrawable(false));
-                  footer.addView(prevBtn, new LinearLayout.LayoutParams(dp(56), dp(36)));
+                  prevBtn.setBackground(appleGlassRowDrawable(false));
+                  footer.addView(prevBtn, new LinearLayout.LayoutParams(dp(64), dp(42)));
 
                   pageInfo.setGravity(Gravity.CENTER);
-                  pageInfo.setPadding(dp(18), 0, dp(18), 0);
-                  footer.addView(pageInfo, new LinearLayout.LayoutParams(-2, -2));
+                  footer.addView(pageInfo, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   nextBtn.setGravity(Gravity.CENTER);
                   nextBtn.setFocusable(true);
                   nextBtn.setClickable(true);
-                  nextBtn.setBackground(appleTvCardDrawable(false));
-                  footer.addView(nextBtn, new LinearLayout.LayoutParams(dp(56), dp(36)));
+                  nextBtn.setBackground(appleGlassRowDrawable(false));
+                  footer.addView(nextBtn, new LinearLayout.LayoutParams(dp(64), dp(42)));
 
-                  View closeBtn = classicDockItem(tr("close"), "✕", this::closeAppsLayer);
-                  LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-2, -2);
-                  closeLp.leftMargin = dp(24);
+                  View closeBtn = appleGlassRow(tr("close"), "BACK", this::closeAppsLayer);
+                  LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(160), dp(42));
+                  closeLp.leftMargin = dp(10);
                   footer.addView(closeBtn, closeLp);
 
                   pageShell.addView(footer, new LinearLayout.LayoutParams(-1, -2));
@@ -2961,6 +2976,8 @@ jobs:
                       int start = page[0] * pageSize;
                       pageInfo.setText((page[0] + 1) + " / " + totalPages);
 
+                      prevBtn.setEnabled(page[0] > 0);
+                      nextBtn.setEnabled(page[0] < totalPages - 1);
                       prevBtn.setAlpha(page[0] > 0 ? 1f : 0.35f);
                       nextBtn.setAlpha(page[0] < totalPages - 1 ? 1f : 0.35f);
 
@@ -2971,44 +2988,28 @@ jobs:
                               int idx = start + r * cols + c;
                               if (idx < list.size()) {
                                   final App a = list.get(idx);
-                                  FrameLayout cell = new FrameLayout(MainActivity.this);
+                                  LinearLayout cell = box(false, false);
+                                  cell.setGravity(Gravity.CENTER_VERTICAL);
                                   cell.setFocusable(true);
                                   cell.setClickable(true);
-                                  cell.setClipChildren(true);
-                                  cell.setOutlineProvider(new ViewOutlineProvider() {
-                                      @Override public void getOutline(View view, Outline outline) {
-                                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
-                                      }
-                                  });
-                                  cell.setClipToOutline(true);
-                                  cell.setBackground(appleTvCardDrawable(false));
-
-                                  LinearLayout content = box(false, true);
-                                  content.setGravity(Gravity.CENTER_VERTICAL);
-                                  content.setPadding(dp(14), dp(8), dp(12), dp(8));
+                                  cell.setPadding(dp(12), dp(8), dp(12), dp(8));
+                                  cell.setBackground(appleGlassRowDrawable(false));
+                                  if (isRtlLang()) cell.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
                                   ImageView img = new ImageView(MainActivity.this);
                                   img.setImageDrawable(a.icon);
                                   img.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                                  content.addView(img, new LinearLayout.LayoutParams(dp(48), dp(48)));
+                                  cell.addView(img, new LinearLayout.LayoutParams(dp(38), dp(38)));
 
-                                  TextView lbl = text(a.name, 14, Color.WHITE, true);
-                                  lbl.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                                  TextView lbl = text(a.name, 13, Color.WHITE, true);
                                   lbl.setSingleLine();
                                   lbl.setEllipsize(TextUtils.TruncateAt.END);
-                                  lbl.setPadding(dp(12), 0, 0, 0);
-                                  content.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1f));
-
-                                  cell.addView(content, new FrameLayout.LayoutParams(-1, -1));
-
-                                  final View rectBorder = new View(MainActivity.this);
-                                  rectBorder.setBackground(borderShape(16, true));
-                                  rectBorder.setVisibility(View.INVISIBLE);
-                                  cell.addView(rectBorder, new FrameLayout.LayoutParams(-1, -1));
+                                  lbl.setPadding(dp(10), 0, 0, 0);
+                                  cell.addView(lbl, new LinearLayout.LayoutParams(0, -2, 1f));
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
-                                      v.setBackground(appleTvCardDrawable(hasFocus));
-                                      forceFocusAnim(v, hasFocus, 1.025f, img, null, rectBorder, null);
+                                      v.setBackground(appleGlassRowDrawable(hasFocus));
+                                      forceFocusAnim(v, hasFocus, 1.02f, img, null, null, null);
                                   });
                                   cell.setOnClickListener(v -> {
                                       closeAppsLayer();
@@ -3028,15 +3029,15 @@ jobs:
 
                                   cells[r][c] = cell;
                                   if (firstCellRef[0] == null) firstCellRef[0] = cell;
-                                  add(row, cell, 1f, 6);
+                                  add(row, cell, 1f, 5);
                               } else {
                                   View spacer = new View(MainActivity.this);
-                                  add(row, spacer, 1f, 6);
+                                  add(row, spacer, 1f, 5);
                               }
                           }
                           LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, 0, 1f);
-                          rowLp.topMargin = dp(5);
-                          rowLp.bottomMargin = dp(5);
+                          rowLp.topMargin = dp(4);
+                          rowLp.bottomMargin = dp(4);
                           gridBox.addView(row, rowLp);
                       }
 
@@ -3046,7 +3047,6 @@ jobs:
                               if (cur != null) cur.setId(View.generateViewId());
                           }
                       }
-
                       for (int r = 0; r < rows; r++) {
                           for (int c = 0; c < cols; c++) {
                               View cur = cells[r][c];
@@ -3067,13 +3067,14 @@ jobs:
                   prevBtn.setId(View.generateViewId());
                   nextBtn.setId(View.generateViewId());
 
-                  prevBtn.setOnFocusChangeListener((v, f) -> v.setBackground(appleTvCardDrawable(f)));
-                  nextBtn.setOnFocusChangeListener((v, f) -> v.setBackground(appleTvCardDrawable(f)));
+                  prevBtn.setOnFocusChangeListener((v, f) -> v.setBackground(appleGlassRowDrawable(f)));
+                  nextBtn.setOnFocusChangeListener((v, f) -> v.setBackground(appleGlassRowDrawable(f)));
 
                   goPage[0] = () -> {
                       renderPage[0].run();
                       gridBox.post(() -> {
                           if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
+                          else nextBtn.requestFocus();
                       });
                   };
 
@@ -3092,7 +3093,7 @@ jobs:
                   appsLayer = rootOverlay;
                   appsOpen = true;
                   outerRoot.addView(rootOverlay, new FrameLayout.LayoutParams(-1, -1));
-                  forceEntrance(pageShell, 0f, 0.96f, 0L, 220L);
+                  forceEntrance(pageShell, 0f, 0.94f, 0L, 220L);
                   gridBox.post(() -> {
                       if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
                   });
