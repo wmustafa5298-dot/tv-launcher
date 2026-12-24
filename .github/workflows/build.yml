@@ -226,6 +226,86 @@ jobs:
                   };
               }
 
+              Drawable classicSideIcon(int type) {
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          Rect r = getBounds();
+                          float w = r.width();
+                          float h = r.height();
+                          if (w <= 0 || h <= 0) return;
+
+                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          p.setColor(Color.WHITE);
+                          p.setStyle(Paint.Style.STROKE);
+                          p.setStrokeWidth(Math.max(2f, Math.min(w, h) * 0.085f));
+                          p.setStrokeCap(Paint.Cap.ROUND);
+                          p.setStrokeJoin(Paint.Join.ROUND);
+
+                          float cx = r.exactCenterX();
+                          float cy = r.exactCenterY();
+                          float s = Math.min(w, h);
+
+                          if (type == 0) {
+                              Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              fill.setColor(Color.WHITE);
+                              RectF dish = new RectF(cx - s * 0.30f, cy - s * 0.28f, cx + s * 0.26f, cy + s * 0.26f);
+                              canvas.save();
+                              canvas.rotate(-38f, cx, cy);
+                              canvas.drawArc(dish, 15f, 150f, false, p);
+                              canvas.drawLine(cx - s * 0.02f, cy + s * 0.14f, cx + s * 0.24f, cy - s * 0.16f, p);
+                              canvas.drawCircle(cx + s * 0.28f, cy - s * 0.20f, s * 0.065f, fill);
+                              canvas.restore();
+                              canvas.drawLine(cx - s * 0.22f, cy + s * 0.28f, cx + s * 0.12f, cy + s * 0.28f, p);
+                          } else if (type == 1) {
+                              RectF tv = new RectF(cx - s * 0.36f, cy - s * 0.26f, cx + s * 0.36f, cy + s * 0.24f);
+                              canvas.drawRoundRect(tv, s * 0.08f, s * 0.08f, p);
+                              canvas.drawLine(cx - s * 0.18f, cy + s * 0.34f, cx + s * 0.18f, cy + s * 0.34f, p);
+                              Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              fill.setColor(Color.WHITE);
+                              Path tri = new Path();
+                              tri.moveTo(cx - s * 0.09f, cy - s * 0.11f);
+                              tri.lineTo(cx - s * 0.09f, cy + s * 0.13f);
+                              tri.lineTo(cx + s * 0.15f, cy + s * 0.01f);
+                              tri.close();
+                              canvas.drawPath(tri, fill);
+                          } else if (type == 2) {
+                              float outerR = s * 0.28f;
+                              float innerR = s * 0.19f;
+                              int teeth = 8;
+                              Path gear = new Path();
+                              for (int i = 0; i < teeth * 2; i++) {
+                                  double angle = i * Math.PI / teeth;
+                                  float rad = (i % 2 == 0) ? outerR : innerR;
+                                  float x = cx + (float) (Math.cos(angle) * rad);
+                                  float y = cy + (float) (Math.sin(angle) * rad);
+                                  if (i == 0) gear.moveTo(x, y);
+                                  else gear.lineTo(x, y);
+                              }
+                              gear.close();
+                              Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              fill.setColor(Color.WHITE);
+                              canvas.drawPath(gear, fill);
+                              Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              hole.setColor(0xFFF39C12);
+                              canvas.drawCircle(cx, cy, s * 0.10f, hole);
+                          } else {
+                              Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              fill.setColor(Color.WHITE);
+                              float gap = s * 0.08f;
+                              float boxSize = s * 0.26f;
+                              float rad = s * 0.05f;
+                              canvas.drawRoundRect(new RectF(cx - gap - boxSize, cy - gap - boxSize, cx - gap, cy - gap), rad, rad, fill);
+                              canvas.drawRoundRect(new RectF(cx + gap, cy - gap - boxSize, cx + gap + boxSize, cy - gap), rad, rad, fill);
+                              canvas.drawRoundRect(new RectF(cx - gap - boxSize, cy + gap, cx - gap, cy + gap + boxSize), rad, rad, fill);
+                              canvas.drawRoundRect(new RectF(cx + gap, cy + gap, cx + gap + boxSize, cy + gap + boxSize), rad, rad, fill);
+                          }
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                  };
+              }
+
               int[] currentBgColors() {
                   int theme = prefs.getInt("bg_theme", 3);
                   if (theme == 0) return new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E };
@@ -667,14 +747,15 @@ jobs:
                       .show();
               }
 
-              View classicSideBtn(String label, String icon, int c1, int c2, Runnable run) {
+              View classicSideBtn(String label, Drawable iconDrawable, int c1, int c2, Runnable run) {
                   LinearLayout row = box(false, true);
                   row.setGravity(Gravity.CENTER_VERTICAL);
                   row.setPadding(dp(12), dp(6), dp(12), dp(6));
                   row.setBackground(solidShape(c1, c2, 6, false));
 
-                  TextView ic = text(icon, 15, Color.WHITE, true);
-                  ic.setGravity(Gravity.CENTER);
+                  ImageView ic = new ImageView(this);
+                  ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                  ic.setImageDrawable(iconDrawable);
                   row.addView(ic, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
                   TextView t = text(label, 13, Color.WHITE, true);
@@ -834,11 +915,11 @@ jobs:
 
                   LinearLayout center = box(false, false);
                   LinearLayout leftCol = box(true, false);
-                  View installBtn = classicSideBtn("Installation", "🛰", 0xFF2196F3, 0xFF1565C0, () -> store());
+                  View installBtn = classicSideBtn("Installation", classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, () -> store());
                   add(leftCol, installBtn, 1f, 5);
-                  add(leftCol, classicSideBtn("Channel", "▶", 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
-                  add(leftCol, classicSideBtn("DVB Setting", "⚙", 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
-                  add(leftCol, classicSideBtn("Other", "▦", 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
+                  add(leftCol, classicSideBtn("Channel", classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
+                  add(leftCol, classicSideBtn("DVB Setting", classicSideIcon(2), 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
+                  add(leftCol, classicSideBtn("Other", classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
 
                   Drawable moviesArt = posterOrCustom("classic_netflix");
@@ -1633,10 +1714,8 @@ jobs:
           gradle :app:assembleDebug --console=plain > build.log 2>&1 || {
             echo "=== FIRST ERRORS ==="
             grep -nE "error:|FAILED|FAILURE:|exception|cannot find symbol|package .* does not exist" build.log | head -n 40
-          sed -n '1285,1298p' app/src/main/java/com/shashti/tv/MainActivity.java
             exit 1
           }
- 
       - uses: actions/upload-artifact@v4
         with:
           name: shashti-apk
