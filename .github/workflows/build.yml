@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 45; versionName '45.0-FORCE-ANIM' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 46; versionName '46.0-FOCUS-FX' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -115,6 +115,7 @@ jobs:
               Choreographer.FrameCallback activePulseCb = null;
               final Map<View, Choreographer.FrameCallback> viewScaleCbs = new WeakHashMap<>();
               final Map<View, Choreographer.FrameCallback> viewSweepCbs = new WeakHashMap<>();
+              final List<GradientDrawable> liveFocusBorders = new ArrayList<>();
 
               final ImageView[] slotIcons = new ImageView[8];
               TextView rightSubLabel;
@@ -150,11 +151,45 @@ jobs:
                   "ARABIC (عربي)", "KURDISH (كردي)", "SPORT (رياضة)", "KIDS (أطفال)"
               };
 
+              static final String[] FOCUS_COLOR_NAMES = {
+                  "أبيض كلاسيكي", "سماوي نيون", "أحمر ناري", "ذهبي ملكي",
+                  "أخضر زمردي", "بنفسجي نيون", "RGB متدرج حي"
+              };
+              static final int[] FOCUS_COLOR_VALUES = {
+                  0xFFFFFFFF, 0xFF00E5FF, 0xFFFF2A55, 0xFFFFD54F,
+                  0xFF00E676, 0xFFD500F9, 0xFF00E5FF
+              };
+
+              static final String[] ANIM_EFFECT_NAMES = {
+                  "تكبير + لمعة", "نبض وتوهج", "قفزة خفيفة",
+                  "تدرج RGB حي", "هادئ بدون تكبير"
+              };
+
               interface AnimStep { void onProgress(float t); }
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
               int launcherStyle() { return prefs.getInt("launcher_style", 0); }
+
+              int focusColorIdx() {
+                  int idx = prefs.getInt("focus_color", 0);
+                  return Math.max(0, Math.min(FOCUS_COLOR_VALUES.length - 1, idx));
+              }
+
+              boolean isRgbFocusColor() { return focusColorIdx() == FOCUS_COLOR_VALUES.length - 1; }
+
+              int currentFocusColor() {
+                  if (isRgbFocusColor()) {
+                      float hue = (SystemClock.uptimeMillis() % 4000L) / 4000f * 360f;
+                      return Color.HSVToColor(new float[] { hue, 0.92f, 1.0f });
+                  }
+                  return FOCUS_COLOR_VALUES[focusColorIdx()];
+              }
+
+              int animEffectIdx() {
+                  int idx = prefs.getInt("anim_effect", 0);
+                  return Math.max(0, Math.min(ANIM_EFFECT_NAMES.length - 1, idx));
+              }
 
               float uiScale() {
                   int idx = prefs.getInt("ui_scale_idx", 2);
@@ -167,10 +202,6 @@ jobs:
               float easeOutCubic(float x) {
                   float inv = 1f - x;
                   return 1f - (inv * inv * inv);
-              }
-
-              float easeInOutSine(float x) {
-                  return (float) (-(Math.cos(Math.PI * x) - 1.0) / 2.0);
               }
 
               Choreographer.FrameCallback runForcedAnim(final long durationMs, final boolean easeOut, final AnimStep step, final Runnable onEnd) {
@@ -215,9 +246,19 @@ jobs:
                   }
               }
 
+              void refreshFocusBordersColor() {
+                  int col = currentFocusColor();
+                  for (GradientDrawable g : liveFocusBorders) {
+                      g.setStroke(dp(3), col);
+                  }
+              }
+
               void startForcedPulse(final View glow, final View border) {
                   stopPulseLoop();
-                  if (glow == null) return;
+                  final int fx = animEffectIdx();
+                  final boolean needRgb = isRgbFocusColor() || fx == 3;
+                  if (glow == null && !needRgb) return;
+
                   final long start = SystemClock.uptimeMillis();
                   activePulseCb = new Choreographer.FrameCallback() {
                       @Override public void doFrame(long frameTimeNanos) {
@@ -225,9 +266,24 @@ jobs:
                           long elapsed = SystemClock.uptimeMillis() - start;
                           float phase = (elapsed % 1100L) / 1100f;
                           float wave = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2.0);
-                          float alpha = 0.14f + wave * 0.34f;
-                          glow.setAlpha(alpha);
-                          if (border != null) border.setAlpha(0.82f + wave * 0.18f);
+
+                          if (glow != null) {
+                              float baseAlpha = (fx == 1) ? 0.25f : 0.14f;
+                              float amp = (fx == 1) ? 0.45f : 0.30f;
+                              glow.setAlpha(baseAlpha + wave * amp);
+                          }
+                          if (border != null) {
+                              if (needRgb) {
+                                  float hue = (SystemClock.uptimeMillis() % 3600L) / 3600f * 360f;
+                                  int rgbCol = Color.HSVToColor(new float[] { hue, 0.92f, 1.0f });
+                                  Drawable bg = border.getBackground();
+                                  if (bg instanceof GradientDrawable) {
+                                      ((GradientDrawable) bg).setStroke(dp(fx == 1 ? 4 : 3), rgbCol);
+                                  }
+                              } else {
+                                  border.setAlpha(0.82f + wave * 0.18f);
+                              }
+                          }
                           choreographer.postFrameCallback(this);
                       }
                   };
@@ -237,26 +293,45 @@ jobs:
 
               void playForcedSweep(final View sweep) {
                   if (sweep == null) return;
+                  int fx = animEffectIdx();
+                  if (fx == 4) {
+                      sweep.setVisibility(View.INVISIBLE);
+                      return;
+                  }
                   stopViewAnim(viewSweepCbs, sweep);
                   final float fromX = -dp(95);
                   final float toX = dp(220);
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(fromX);
-                  sweep.setAlpha(0.45f);
+                  float peakAlpha = (fx == 1) ? 0.65f : 0.45f;
+                  sweep.setAlpha(peakAlpha);
                   Choreographer.FrameCallback cb = runForcedAnim(420L, true, p -> {
                       sweep.setTranslationX(fromX + (toX - fromX) * p);
-                      sweep.setAlpha(0.45f * (1f - p));
+                      sweep.setAlpha(peakAlpha * (1f - p));
                   }, () -> sweep.setVisibility(View.INVISIBLE));
                   viewSweepCbs.put(sweep, cb);
               }
 
               void forceFocusAnim(final View v, final boolean focus, final float scaleTo, final View art, final View glow, final View border, final View sweep) {
                   stopViewAnim(viewScaleCbs, v);
+                  final int fx = animEffectIdx();
                   final float startScaleX = v.getScaleX();
                   final float startScaleY = v.getScaleY();
-                  final float targetScale = focus ? scaleTo : 1f;
+
+                  float targetScale = 1f;
+                  if (focus) {
+                      if (fx == 4) targetScale = 1.005f;
+                      else if (fx == 1) targetScale = scaleTo + 0.015f;
+                      else targetScale = scaleTo;
+                  }
+
                   final float startLift = v.getTranslationY();
-                  final float targetLift = focus ? -dp(3) : 0f;
+                  float targetLift = 0f;
+                  if (focus) {
+                      if (fx == 2) targetLift = -dp(8);
+                      else if (fx == 4) targetLift = 0f;
+                      else targetLift = -dp(3);
+                  }
 
                   if (art != null) {
                       art.setTranslationX(0f);
@@ -264,23 +339,47 @@ jobs:
                   }
 
                   if (focus) {
-                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
-                      if (glow != null) { glow.setVisibility(View.VISIBLE); startForcedPulse(glow, border); }
+                      if (border != null) {
+                          Drawable bg = border.getBackground();
+                          if (bg instanceof GradientDrawable) {
+                              ((GradientDrawable) bg).setStroke(dp(fx == 1 ? 4 : 3), currentFocusColor());
+                          }
+                          border.setVisibility(View.VISIBLE);
+                          border.setAlpha(1f);
+                      }
+                      if (glow != null) {
+                          int fc = currentFocusColor();
+                          glow.setBackgroundColor((0x26 << 24) | (fc & 0x00FFFFFF));
+                          glow.setVisibility(View.VISIBLE);
+                      }
+                      startForcedPulse(glow, border);
                       playForcedSweep(sweep);
                   } else {
                       if (border != null) border.setVisibility(View.INVISIBLE);
                       if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
                   }
 
-                  Choreographer.FrameCallback cb = runForcedAnim(focus ? 185L : 145L, true, p -> {
-                      v.setScaleX(startScaleX + (targetScale - startScaleX) * p);
-                      v.setScaleY(startScaleY + (targetScale - startScaleY) * p);
-                      v.setTranslationY(startLift + (targetLift - startLift) * p);
+                  long dur = focus ? (fx == 2 ? 230L : 185L) : 145L;
+                  Choreographer.FrameCallback cb = runForcedAnim(dur, true, p -> {
+                      float curve = p;
+                      if (focus && fx == 2) {
+                          curve = p + (float) Math.sin(p * Math.PI) * 0.18f;
+                      }
+                      v.setScaleX(startScaleX + (targetScale - startScaleX) * curve);
+                      v.setScaleY(startScaleY + (targetScale - startScaleY) * curve);
+                      v.setTranslationY(startLift + (targetLift - startLift) * curve);
                   }, null);
                   viewScaleCbs.put(v, cb);
               }
 
               void forceEntrance(final View v, final float fromX, final float fromScale, final long delayMs, final long durationMs) {
+                  if (animEffectIdx() == 4) {
+                      v.setAlpha(1f);
+                      v.setTranslationX(0f);
+                      v.setScaleX(1f);
+                      v.setScaleY(1f);
+                      return;
+                  }
                   v.setAlpha(0f);
                   v.setTranslationX(fromX);
                   v.setScaleX(fromScale);
@@ -354,6 +453,33 @@ jobs:
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle("تخصيص تطبيق لكل بوستر (النمط الحديث)")
                       .setItems(CARD_LABELS, (d, which) -> pickAppForCard(CARD_KEYS[which], CARD_LABELS[which]))
+                      .setNegativeButton("رجوع", null)
+                      .show();
+              }
+
+              void openFocusColorSettings() {
+                  int cur = focusColorIdx();
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("لون شريط/إطار التنقل")
+                      .setSingleChoiceItems(FOCUS_COLOR_NAMES, cur, (dialog, idx) -> {
+                          prefs.edit().putInt("focus_color", idx).apply();
+                          refreshFocusBordersColor();
+                          dialog.dismiss();
+                          openLauncherSettings();
+                      })
+                      .setNegativeButton("رجوع", null)
+                      .show();
+              }
+
+              void openAnimEffectSettings() {
+                  int cur = animEffectIdx();
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("إعدادات الرسوم المتحركة")
+                      .setSingleChoiceItems(ANIM_EFFECT_NAMES, cur, (dialog, idx) -> {
+                          prefs.edit().putInt("anim_effect", idx).apply();
+                          dialog.dismiss();
+                          openLauncherSettings();
+                      })
                       .setNegativeButton("رجوع", null)
                       .show();
               }
@@ -734,9 +860,9 @@ jobs:
               }
 
               float currentFocusScale() {
-                  int mode = prefs.getInt("focus_mode", 0);
-                  if (mode == 1) return 1.055f;
-                  if (mode == 2) return 1.022f;
+                  int fx = animEffectIdx();
+                  if (fx == 4) return 1.005f;
+                  if (fx == 1) return 1.06f;
                   return 1.045f;
               }
 
@@ -756,14 +882,17 @@ jobs:
                   GradientDrawable g = new GradientDrawable();
                   g.setColor(Color.TRANSPARENT);
                   g.setCornerRadius(dp(radius));
-                  if (focus) g.setStroke(dp(3), Color.WHITE);
+                  if (focus) {
+                      g.setStroke(dp(3), currentFocusColor());
+                      liveFocusBorders.add(g);
+                  }
                   return g;
               }
 
               GradientDrawable solidShape(int a, int b, int radius, boolean focus) {
                   GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] { a, b });
                   g.setCornerRadius(dp(radius));
-                  if (focus) g.setStroke(dp(3), Color.WHITE);
+                  if (focus) g.setStroke(dp(3), currentFocusColor());
                   return g;
               }
 
@@ -771,7 +900,7 @@ jobs:
                   GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                       focused ? new int[] { 0x887C95C4, 0x66435880 } : new int[] { 0x4D5B729E, 0x383A4C6E });
                   g.setCornerRadius(dp(6));
-                  g.setStroke(dp(focused ? 3 : 1), focused ? 0xFFFFFFFF : 0x559DB2D8);
+                  g.setStroke(dp(focused ? 3 : 1), focused ? currentFocusColor() : 0x559DB2D8);
                   return g;
               }
 
@@ -944,23 +1073,24 @@ jobs:
                   final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي", "نمط شاشتي 3 (Main Menu)", "MODE ICONE" };
                   final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "خلفية DVB الأصلية", "خلفية مخصصة من جهازي" };
                   final String[] scaleNames = { "85% (صغير)", "92% (متوسط)", "100% (افتراضي)", "108% (كبير)" };
-                  final String[] focusNames = { "قياسي", "مريح (تكبير أكبر)", "هادئ" };
 
                   int defaultBg = launcherStyle() == 1 ? 3 : 0;
                   String styleCurrent = styleNames[Math.max(0, Math.min(3, launcherStyle()))];
                   String bgCurrent = bgNames[Math.max(0, Math.min(4, prefs.getInt("bg_theme", defaultBg)))];
                   String scaleCurrent = scaleNames[Math.max(0, Math.min(3, prefs.getInt("ui_scale_idx", 2)))];
-                  String focusCurrent = focusNames[Math.max(0, Math.min(2, prefs.getInt("focus_mode", 0)))];
+                  String focusColorCurrent = FOCUS_COLOR_NAMES[focusColorIdx()];
+                  String animEffectCurrent = ANIM_EFFECT_NAMES[animEffectIdx()];
                   String badgeStatus = showPosterBadges() ? "مفعّلة" : "مخفية";
 
                   String[] items = {
                       "تغيير نمط الواجهة بالكامل (" + styleCurrent + ")",
+                      "لون شريط/إطار التنقل (" + focusColorCurrent + ")",
+                      "إعدادات الرسوم المتحركة (" + animEffectCurrent + ")",
                       "تخصيص تطبيق لكل بوستر (النمط الحديث)",
                       "تغيير الخلفية (" + bgCurrent + ")",
                       "إضافة خلفية من اختياري (من الجهاز)",
                       "تغيير البوسترات ببوستر من اختياري",
                       "التحكم بحجم الواجهة (" + scaleCurrent + ")",
-                      "نمط التركيز والتصميم (" + focusCurrent + ")",
                       "إظهار/إخفاء شارات البوسترات (" + badgeStatus + ")",
                       "إدارة تطبيقات قائمة OTHER",
                       "تفريغ قائمة OTHER",
@@ -981,8 +1111,12 @@ jobs:
                                   })
                                   .show();
                           } else if (which == 1) {
-                              openCardBindPicker();
+                              openFocusColorSettings();
                           } else if (which == 2) {
+                              openAnimEffectSettings();
+                          } else if (which == 3) {
+                              openCardBindPicker();
+                          } else if (which == 4) {
                               int cur = prefs.getInt("bg_theme", defaultBg);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر خلفية اللانشر")
@@ -998,11 +1132,11 @@ jobs:
                                       openLauncherSettings();
                                   })
                                   .show();
-                          } else if (which == 3) {
-                              pickImageFromDevice(REQ_PICK_BG);
-                          } else if (which == 4) {
-                              openPosterPicker();
                           } else if (which == 5) {
+                              pickImageFromDevice(REQ_PICK_BG);
+                          } else if (which == 6) {
+                              openPosterPicker();
+                          } else if (which == 7) {
                               int cur = prefs.getInt("ui_scale_idx", 2);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("التحكم بحجم الواجهة")
@@ -1012,26 +1146,16 @@ jobs:
                                       recreate();
                                   })
                                   .show();
-                          } else if (which == 6) {
-                              int cur = prefs.getInt("focus_mode", 0);
-                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                                  .setTitle("نمط التصميم والتركيز")
-                                  .setSingleChoiceItems(focusNames, cur, (dialog, idx) -> {
-                                      prefs.edit().putInt("focus_mode", idx).apply();
-                                      dialog.dismiss();
-                                      openLauncherSettings();
-                                  })
-                                  .show();
-                          } else if (which == 7) {
+                          } else if (which == 8) {
                               boolean next = !showPosterBadges();
                               prefs.edit().putBoolean("show_badges", next).apply();
                               recreate();
-                          } else if (which == 8) {
-                              choose("OTHER_CUSTOM");
                           } else if (which == 9) {
+                              choose("OTHER_CUSTOM");
+                          } else if (which == 10) {
                               prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                               Toast.makeText(this, "تم تفريغ قائمة OTHER", Toast.LENGTH_SHORT).show();
-                          } else if (which == 10) {
+                          } else if (which == 11) {
                               File bg = customBgFile();
                               if (bg.exists()) bg.delete();
                               for (String k : POSTER_KEYS) {
@@ -1043,6 +1167,8 @@ jobs:
                                   .remove("bg_theme")
                                   .remove("ui_scale_idx")
                                   .remove("focus_mode")
+                                  .remove("focus_color")
+                                  .remove("anim_effect")
                                   .remove("show_badges")
                                   .remove("cat_OTHER_CUSTOM");
                               for (String ck : CARD_KEYS) ed.remove(cardPrefKey(ck));
@@ -1559,7 +1685,9 @@ jobs:
                   row.addView(t);
 
                   row.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
+                      GradientDrawable fg = solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true);
+                      liveFocusBorders.add(fg);
+                      v.setBackground(f ? fg : null);
                       forceFocusAnim(v, f, 1.05f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
@@ -1601,13 +1729,15 @@ jobs:
                   rg.setCornerRadius(dp(14));
                   rg.setStroke(dp(2), 0x00FFFFFF);
                   ring.setBackground(rg);
+                  liveFocusBorders.add(rg);
                   FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(48), dp(48));
                   rlp.gravity = Gravity.CENTER;
                   f.addView(ring, rlp);
 
                   f.setOnFocusChangeListener((v, focus) -> {
-                      rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0x00FFFFFF);
-                      tileBg.setStroke(dp(focus ? 2 : 1), focus ? 0xFFFFFFFF : 0x66FFFFFF);
+                      int fc = currentFocusColor();
+                      rg.setStroke(dp(focus ? 3 : 2), focus ? fc : 0x00FFFFFF);
+                      tileBg.setStroke(dp(focus ? 2 : 1), focus ? fc : 0x66FFFFFF);
                       if (focus && subLabel != null) {
                           subLabel.setText(slotTitle(idx));
                           runForcedAnim(220L, true, p -> subLabel.setAlpha(0.35f + 0.65f * p), null);
@@ -1670,6 +1800,7 @@ jobs:
               @Override protected void onCreate(Bundle state) {
                   super.onCreate(state);
                   prefs = getSharedPreferences("tv", 0);
+                  liveFocusBorders.clear();
 
                   FrameLayout outer = new FrameLayout(this);
                   outerRoot = outer;
@@ -1808,6 +1939,7 @@ jobs:
                   load();
                   refreshSlots();
                   applyBgTheme();
+                  refreshFocusBordersColor();
                   if (iconeAllAppsPreview != null) {
                       iconeAllAppsPreview.setImageDrawable(buildAllAppsPreviewDrawable());
                   }
