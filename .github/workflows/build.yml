@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 44; versionName '44.0-ICONE-BIND' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 45; versionName '45.0-FORCE-ANIM' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -91,7 +91,6 @@ jobs:
           cat > app/src/main/java/com/shashti/tv/MainActivity.java <<'EOF'
           package com.shashti.tv;
 
-          import android.animation.*;
           import android.app.*;
           import android.content.*;
           import android.content.pm.*;
@@ -102,7 +101,6 @@ jobs:
           import android.provider.Settings;
           import android.text.Html;
           import android.view.*;
-          import android.view.animation.*;
           import android.widget.*;
           import java.io.*;
           import java.util.*;
@@ -111,7 +109,12 @@ jobs:
               static class App { String pkg, name; Drawable icon; Intent intent; }
               final List<App> apps = new ArrayList<>();
               SharedPreferences prefs;
-              ValueAnimator activePulse;
+
+              final Choreographer choreographer = Choreographer.getInstance();
+              final Set<Choreographer.FrameCallback> activeCallbacks = new HashSet<>();
+              Choreographer.FrameCallback activePulseCb = null;
+              final Map<View, Choreographer.FrameCallback> viewScaleCbs = new WeakHashMap<>();
+              final Map<View, Choreographer.FrameCallback> viewSweepCbs = new WeakHashMap<>();
 
               final ImageView[] slotIcons = new ImageView[8];
               TextView rightSubLabel;
@@ -147,6 +150,8 @@ jobs:
                   "ARABIC (عربي)", "KURDISH (كردي)", "SPORT (رياضة)", "KIDS (أطفال)"
               };
 
+              interface AnimStep { void onProgress(float t); }
+
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
 
               int launcherStyle() { return prefs.getInt("launcher_style", 0); }
@@ -159,8 +164,140 @@ jobs:
                   return 1.00f;
               }
 
-              File customBgFile() { return new File(getFilesDir(), "custom_bg.jpg"); }
+              float easeOutCubic(float x) {
+                  float inv = 1f - x;
+                  return 1f - (inv * inv * inv);
+              }
 
+              float easeInOutSine(float x) {
+                  return (float) (-(Math.cos(Math.PI * x) - 1.0) / 2.0);
+              }
+
+              Choreographer.FrameCallback runForcedAnim(final long durationMs, final boolean easeOut, final AnimStep step, final Runnable onEnd) {
+                  final long start = SystemClock.uptimeMillis();
+                  final Choreographer.FrameCallback[] cbRef = new Choreographer.FrameCallback[1];
+                  cbRef[0] = new Choreographer.FrameCallback() {
+                      @Override public void doFrame(long frameTimeNanos) {
+                          if (isFinishing() || isDestroyed()) {
+                              activeCallbacks.remove(cbRef[0]);
+                              return;
+                          }
+                          long elapsed = SystemClock.uptimeMillis() - start;
+                          float raw = Math.min(1f, Math.max(0f, elapsed / (float) Math.max(1L, durationMs)));
+                          float p = easeOut ? easeOutCubic(raw) : raw;
+                          step.onProgress(p);
+                          if (raw < 1f) {
+                              choreographer.postFrameCallback(this);
+                          } else {
+                              activeCallbacks.remove(this);
+                              if (onEnd != null) onEnd.run();
+                          }
+                      }
+                  };
+                  activeCallbacks.add(cbRef[0]);
+                  choreographer.postFrameCallback(cbRef[0]);
+                  return cbRef[0];
+              }
+
+              void stopViewAnim(Map<View, Choreographer.FrameCallback> map, View v) {
+                  Choreographer.FrameCallback old = map.remove(v);
+                  if (old != null) {
+                      activeCallbacks.remove(old);
+                      choreographer.removeFrameCallback(old);
+                  }
+              }
+
+              void stopPulseLoop() {
+                  if (activePulseCb != null) {
+                      activeCallbacks.remove(activePulseCb);
+                      choreographer.removeFrameCallback(activePulseCb);
+                      activePulseCb = null;
+                  }
+              }
+
+              void startForcedPulse(final View glow, final View border) {
+                  stopPulseLoop();
+                  if (glow == null) return;
+                  final long start = SystemClock.uptimeMillis();
+                  activePulseCb = new Choreographer.FrameCallback() {
+                      @Override public void doFrame(long frameTimeNanos) {
+                          if (isFinishing() || isDestroyed() || activePulseCb != this) return;
+                          long elapsed = SystemClock.uptimeMillis() - start;
+                          float phase = (elapsed % 1100L) / 1100f;
+                          float wave = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2.0);
+                          float alpha = 0.14f + wave * 0.34f;
+                          glow.setAlpha(alpha);
+                          if (border != null) border.setAlpha(0.82f + wave * 0.18f);
+                          choreographer.postFrameCallback(this);
+                      }
+                  };
+                  activeCallbacks.add(activePulseCb);
+                  choreographer.postFrameCallback(activePulseCb);
+              }
+
+              void playForcedSweep(final View sweep) {
+                  if (sweep == null) return;
+                  stopViewAnim(viewSweepCbs, sweep);
+                  final float fromX = -dp(95);
+                  final float toX = dp(220);
+                  sweep.setVisibility(View.VISIBLE);
+                  sweep.setTranslationX(fromX);
+                  sweep.setAlpha(0.45f);
+                  Choreographer.FrameCallback cb = runForcedAnim(420L, true, p -> {
+                      sweep.setTranslationX(fromX + (toX - fromX) * p);
+                      sweep.setAlpha(0.45f * (1f - p));
+                  }, () -> sweep.setVisibility(View.INVISIBLE));
+                  viewSweepCbs.put(sweep, cb);
+              }
+
+              void forceFocusAnim(final View v, final boolean focus, final float scaleTo, final View art, final View glow, final View border, final View sweep) {
+                  stopViewAnim(viewScaleCbs, v);
+                  final float startScaleX = v.getScaleX();
+                  final float startScaleY = v.getScaleY();
+                  final float targetScale = focus ? scaleTo : 1f;
+                  final float startLift = v.getTranslationY();
+                  final float targetLift = focus ? -dp(3) : 0f;
+
+                  if (art != null) {
+                      art.setTranslationX(0f);
+                      art.setTranslationY(0f);
+                  }
+
+                  if (focus) {
+                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
+                      if (glow != null) { glow.setVisibility(View.VISIBLE); startForcedPulse(glow, border); }
+                      playForcedSweep(sweep);
+                  } else {
+                      if (border != null) border.setVisibility(View.INVISIBLE);
+                      if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
+                  }
+
+                  Choreographer.FrameCallback cb = runForcedAnim(focus ? 185L : 145L, true, p -> {
+                      v.setScaleX(startScaleX + (targetScale - startScaleX) * p);
+                      v.setScaleY(startScaleY + (targetScale - startScaleY) * p);
+                      v.setTranslationY(startLift + (targetLift - startLift) * p);
+                  }, null);
+                  viewScaleCbs.put(v, cb);
+              }
+
+              void forceEntrance(final View v, final float fromX, final float fromScale, final long delayMs, final long durationMs) {
+                  v.setAlpha(0f);
+                  v.setTranslationX(fromX);
+                  v.setScaleX(fromScale);
+                  v.setScaleY(fromScale);
+                  v.postDelayed(() -> {
+                      if (isFinishing() || isDestroyed()) return;
+                      runForcedAnim(durationMs, true, p -> {
+                          v.setAlpha(p);
+                          v.setTranslationX(fromX * (1f - p));
+                          float s = fromScale + (1f - fromScale) * p;
+                          v.setScaleX(s);
+                          v.setScaleY(s);
+                      }, null);
+                  }, delayMs);
+              }
+
+              File customBgFile() { return new File(getFilesDir(), "custom_bg.jpg"); }
               File posterFile(String key) { return new File(getFilesDir(), "poster_" + key + ".jpg"); }
 
               Drawable loadFileDrawable(File f) {
@@ -598,9 +735,9 @@ jobs:
 
               float currentFocusScale() {
                   int mode = prefs.getInt("focus_mode", 0);
-                  if (mode == 1) return 1.045f;
-                  if (mode == 2) return 1.015f;
-                  return 1.025f;
+                  if (mode == 1) return 1.055f;
+                  if (mode == 2) return 1.022f;
+                  return 1.045f;
               }
 
               boolean showPosterBadges() {
@@ -661,63 +798,6 @@ jobs:
                   LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(vertical ? -1 : 0, vertical ? 0 : -1, weight);
                   p.setMargins(dp(m), dp(m), dp(m), dp(m));
                   parent.addView(v, p);
-              }
-
-              void startPulse(final View glow, final View border) {
-                  if (activePulse != null) activePulse.cancel();
-                  if (glow == null) return;
-                  activePulse = ValueAnimator.ofFloat(0.18f, 0.5f);
-                  activePulse.setDuration(750);
-                  activePulse.setRepeatMode(ValueAnimator.REVERSE);
-                  activePulse.setRepeatCount(ValueAnimator.INFINITE);
-                  activePulse.setInterpolator(new AccelerateDecelerateInterpolator());
-                  activePulse.addUpdateListener(anim -> {
-                      float val = (Float) anim.getAnimatedValue();
-                      glow.setAlpha(val);
-                      if (border != null) border.setAlpha(0.85f + (val * 0.15f));
-                  });
-                  activePulse.start();
-              }
-
-              void playSweep(final View sweep) {
-                  if (sweep == null) return;
-                  sweep.animate().cancel();
-                  sweep.setVisibility(View.VISIBLE);
-                  sweep.setTranslationX(-dp(90));
-                  sweep.setAlpha(0.35f);
-                  sweep.animate()
-                      .translationX(dp(180))
-                      .alpha(0f)
-                      .setDuration(420)
-                      .setInterpolator(new DecelerateInterpolator())
-                      .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
-                      .start();
-              }
-
-              void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
-                  v.animate().cancel();
-                  v.setTranslationZ(0f);
-                  v.animate()
-                      .scaleX(focus ? scaleTo : 1f)
-                      .scaleY(focus ? scaleTo : 1f)
-                      .setDuration(focus ? 180 : 140)
-                      .setInterpolator(new DecelerateInterpolator())
-                      .start();
-
-                  if (art != null) {
-                      art.animate().cancel();
-                      art.setTranslationX(0f);
-                      art.setTranslationY(0f);
-                  }
-
-                  if (focus) {
-                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
-                      if (glow != null) { glow.setVisibility(View.VISIBLE); startPulse(glow, border); }
-                      playSweep(sweep);
-                  } else {
-                      if (border != null) border.setVisibility(View.INVISIBLE);
-                      if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
-                  }
               }
 
               Drawable drawableByName(String name) {
@@ -1031,7 +1111,7 @@ jobs:
 
                   f.setOnFocusChangeListener((v, focus) -> {
                       border.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      animateFocus(v, focus, 1.035f, col, null, border, null);
+                      forceFocusAnim(v, focus, 1.035f, col, null, border, null);
                   });
                   f.setOnClickListener(v -> run.run());
                   return f;
@@ -1196,7 +1276,7 @@ jobs:
 
                   wrap.setOnFocusChangeListener((v, f) -> {
                       border.setVisibility(f ? View.VISIBLE : View.INVISIBLE);
-                      animateFocus(v, f, 1.03f, ic, null, border, null);
+                      forceFocusAnim(v, f, 1.03f, ic, null, border, null);
                   });
                   wrap.setOnClickListener(v -> run.run());
                   return wrap;
@@ -1258,7 +1338,7 @@ jobs:
 
                   f.setOnFocusChangeListener((v, focus) -> {
                       border.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      animateFocus(v, focus, currentFocusScale(), inner, null, border, null);
+                      forceFocusAnim(v, focus, currentFocusScale(), inner, null, border, null);
                   });
                   f.setOnClickListener(v -> run.run());
                   return f;
@@ -1288,7 +1368,7 @@ jobs:
 
                   col.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 12, true) : null);
-                      animateFocus(v, f, 1.05f, ic, null, null, null);
+                      forceFocusAnim(v, f, 1.05f, ic, null, null, null);
                   });
                   col.setOnClickListener(v -> run.run());
                   return col;
@@ -1393,15 +1473,15 @@ jobs:
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
 
                   final View glow = new View(this);
-                  glow.setBackgroundColor(0x1CFFFFFF);
+                  glow.setBackgroundColor(0x28FFFFFF);
                   glow.setVisibility(View.INVISIBLE);
                   f.addView(glow, new FrameLayout.LayoutParams(-1, -1));
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  f.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
 
                   final View focusBorder = new View(this);
                   focusBorder.setBackground(borderShape(4, true));
@@ -1444,7 +1524,7 @@ jobs:
                       f.addView(play, pp);
                   }
 
-                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, currentFocusScale(), art, glow, focusBorder, sweep));
+                  f.setOnFocusChangeListener((v, focus) -> forceFocusAnim(v, focus, currentFocusScale(), art, glow, focusBorder, sweep));
                   f.setOnClickListener(v -> {
                       App bound = findBoundAppForCard(key);
                       if (bound != null) {
@@ -1480,7 +1560,7 @@ jobs:
 
                   row.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
-                      animateFocus(v, f, 1.04f, ic, null, null, null);
+                      forceFocusAnim(v, f, 1.05f, ic, null, null, null);
                   });
                   row.setOnClickListener(v -> run.run());
                   return row;
@@ -1530,10 +1610,9 @@ jobs:
                       tileBg.setStroke(dp(focus ? 2 : 1), focus ? 0xFFFFFFFF : 0x66FFFFFF);
                       if (focus && subLabel != null) {
                           subLabel.setText(slotTitle(idx));
-                          subLabel.animate().alpha(0.3f).setDuration(80)
-                              .withEndAction(() -> subLabel.animate().alpha(1f).setDuration(160).start()).start();
+                          runForcedAnim(220L, true, p -> subLabel.setAlpha(0.35f + 0.65f * p), null);
                       }
-                      animateFocus(v, focus, 1.08f, img, glow, ring, null);
+                      forceFocusAnim(v, focus, 1.10f, img, glow, ring, null);
                   });
 
                   f.setOnClickListener(v -> {
@@ -1563,15 +1642,15 @@ jobs:
                   boxTile.setBackground(solidShape(a, b, 4, false));
 
                   final View glow = new View(this);
-                  glow.setBackgroundColor(0x1CFFFFFF);
+                  glow.setBackgroundColor(0x24FFFFFF);
                   glow.setVisibility(View.INVISIBLE);
                   boxTile.addView(glow, new FrameLayout.LayoutParams(-1, -1));
 
                   final View sweep = new View(this);
                   sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
+                      new int[] { 0x00FFFFFF, 0x88FFFFFF, 0x00FFFFFF }));
                   sweep.setVisibility(View.INVISIBLE);
-                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
+                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(75), -1));
 
                   final View border = new View(this);
                   border.setBackground(borderShape(4, true));
@@ -1583,7 +1662,7 @@ jobs:
                   t.setGravity(Gravity.CENTER);
                   boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
 
-                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.03f, t, glow, border, sweep));
+                  boxTile.setOnFocusChangeListener((v, f) -> forceFocusAnim(v, f, 1.045f, t, glow, border, sweep));
                   boxTile.setOnClickListener(v -> run.run());
                   return boxTile;
               }
@@ -1708,19 +1787,19 @@ jobs:
 
                   setContentView(outer);
 
-                  side.setAlpha(0f); side.setTranslationX(-dp(30));
-                  middle.setAlpha(0f); middle.setScaleX(0.95f); middle.setScaleY(0.95f);
-                  right.setAlpha(0f); right.setTranslationX(dp(30));
-
-                  side.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(40).start();
-                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setStartDelay(110).setInterpolator(new DecelerateInterpolator()).start();
-                  right.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(180).start();
+                  forceEntrance(side, -dp(36), 0.96f, 40L, 340L);
+                  forceEntrance(middle, 0f, 0.93f, 110L, 400L);
+                  forceEntrance(right, dp(36), 0.96f, 180L, 340L);
 
                   onlineTv.requestFocus();
               }
 
               @Override protected void onDestroy() {
-                  if (activePulse != null) activePulse.cancel();
+                  stopPulseLoop();
+                  for (Choreographer.FrameCallback cb : activeCallbacks) {
+                      choreographer.removeFrameCallback(cb);
+                  }
+                  activeCallbacks.clear();
                   super.onDestroy();
               }
 
@@ -1989,7 +2068,7 @@ jobs:
 
                                   cell.setOnFocusChangeListener((v, hasFocus) -> {
                                       v.setBackground(classicAppsTile(hasFocus));
-                                      animateFocus(v, hasFocus, 1.03f, img, null, rectBorder, null);
+                                      forceFocusAnim(v, hasFocus, 1.03f, img, null, rectBorder, null);
                                   });
                                   cell.setOnClickListener(v -> {
                                       closeAppsLayer();
@@ -2091,6 +2170,7 @@ jobs:
                   appsLayer = rootOverlay;
                   appsOpen = true;
                   outerRoot.addView(rootOverlay, new FrameLayout.LayoutParams(-1, -1));
+                  forceEntrance(pageShell, 0f, 0.96f, 0L, 240L);
                   gridBox.post(() -> {
                       if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
                   });
