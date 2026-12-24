@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 48; versionName '48.0-FOCUS-FX-FIX' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 49; versionName '49.0-POSTER-SETTINGS' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -165,6 +165,15 @@ jobs:
                   "تدرج RGB حي", "هادئ بدون تكبير"
               };
 
+              static final String[] POSTER_SCALE_NAMES = { "88% (مضغوط)", "94% (أنيق)", "100% (افتراضي)", "106% (عريض)" };
+              static final float[] POSTER_SCALE_VALUES = { 0.88f, 0.94f, 1.00f, 1.06f };
+
+              static final String[] POSTER_RADIUS_NAMES = { "حاد (2dp)", "متوازن (4dp)", "ناعم (10dp)", "دائري جداً (16dp)" };
+              static final int[] POSTER_RADIUS_VALUES = { 2, 4, 10, 16 };
+
+              static final String[] POSTER_DIM_NAMES = { "صافي (100%)", "خفيف (92%)", "متوسط (82%)", "سينمائي (70%)" };
+              static final float[] POSTER_DIM_VALUES = { 1.0f, 0.92f, 0.82f, 0.70f };
+
               interface AnimStep { void onProgress(float t); }
 
               int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -198,6 +207,29 @@ jobs:
                   if (idx == 3) return 1.08f;
                   return 1.00f;
               }
+
+              int posterScaleIdx() {
+                  return Math.max(0, Math.min(POSTER_SCALE_VALUES.length - 1, prefs.getInt("poster_scale_idx", 2)));
+              }
+
+              float posterScale() { return POSTER_SCALE_VALUES[posterScaleIdx()]; }
+
+              int posterRadiusIdx() {
+                  return Math.max(0, Math.min(POSTER_RADIUS_VALUES.length - 1, prefs.getInt("poster_radius_idx", 1)));
+              }
+
+              int posterRadiusDp() { return POSTER_RADIUS_VALUES[posterRadiusIdx()]; }
+
+              int posterDimIdx() {
+                  return Math.max(0, Math.min(POSTER_DIM_VALUES.length - 1, prefs.getInt("poster_dim_idx", 0)));
+              }
+
+              float posterDimAlpha() { return POSTER_DIM_VALUES[posterDimIdx()]; }
+
+              boolean showPlayIcons() { return prefs.getBoolean("show_play_icons", true); }
+              boolean showShortcutsBar() { return prefs.getBoolean("show_shortcuts_bar", true); }
+              boolean showSidebar() { return prefs.getBoolean("show_sidebar", true); }
+              boolean isClock24h() { return prefs.getBoolean("clock_24h", false); }
 
               float easeOutCubic(float x) {
                   float inv = 1f - x;
@@ -471,6 +503,28 @@ jobs:
                       .show();
               }
 
+              void openDefaultDvbPicker() {
+                  if (apps.isEmpty()) {
+                      Toast.makeText(this, "لا توجد تطبيقات متاحة", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  String[] names = new String[apps.size()];
+                  for (int i = 0; i < apps.size(); i++) names[i] = apps.get(i).name;
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("تطبيق DVB / Channel الافتراضي")
+                      .setItems(names, (d, which) -> {
+                          App chosen = apps.get(which);
+                          prefs.edit().putString("default_dvb_pkg", chosen.pkg).apply();
+                          Toast.makeText(this, "تم تعيين: " + chosen.name, Toast.LENGTH_SHORT).show();
+                          openLauncherSettings();
+                      })
+                      .setNeutralButton("تلقائي", (d, which) -> {
+                          prefs.edit().remove("default_dvb_pkg").apply();
+                          openLauncherSettings();
+                      })
+                      .show();
+              }
+
               void openFocusColorSettings() {
                   int cur = focusColorIdx();
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -493,6 +547,45 @@ jobs:
                           prefs.edit().putInt("anim_effect", idx).apply();
                           dialog.dismiss();
                           openLauncherSettings();
+                      })
+                      .setNegativeButton("رجوع", null)
+                      .show();
+              }
+
+              void openPosterSizeSettings() {
+                  int cur = posterScaleIdx();
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("التحكم بحجم البوسترات")
+                      .setSingleChoiceItems(POSTER_SCALE_NAMES, cur, (dialog, idx) -> {
+                          prefs.edit().putInt("poster_scale_idx", idx).apply();
+                          dialog.dismiss();
+                          recreate();
+                      })
+                      .setNegativeButton("رجوع", null)
+                      .show();
+              }
+
+              void openPosterRadiusSettings() {
+                  int cur = posterRadiusIdx();
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("استدارة حواف البوسترات")
+                      .setSingleChoiceItems(POSTER_RADIUS_NAMES, cur, (dialog, idx) -> {
+                          prefs.edit().putInt("poster_radius_idx", idx).apply();
+                          dialog.dismiss();
+                          recreate();
+                      })
+                      .setNegativeButton("رجوع", null)
+                      .show();
+              }
+
+              void openPosterDimSettings() {
+                  int cur = posterDimIdx();
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("تعتيم/شفافية البوسترات")
+                      .setSingleChoiceItems(POSTER_DIM_NAMES, cur, (dialog, idx) -> {
+                          prefs.edit().putInt("poster_dim_idx", idx).apply();
+                          dialog.dismiss();
+                          recreate();
                       })
                       .setNegativeButton("رجوع", null)
                       .show();
@@ -1095,17 +1188,34 @@ jobs:
                   String focusColorCurrent = FOCUS_COLOR_NAMES[focusColorIdx()];
                   String animEffectCurrent = ANIM_EFFECT_NAMES[animEffectIdx()];
                   String badgeStatus = showPosterBadges() ? "مفعّلة" : "مخفية";
+                  String posterScaleCurrent = POSTER_SCALE_NAMES[posterScaleIdx()];
+                  String posterRadiusCurrent = POSTER_RADIUS_NAMES[posterRadiusIdx()];
+                  String posterDimCurrent = POSTER_DIM_NAMES[posterDimIdx()];
+                  String playStatus = showPlayIcons() ? "ظاهرة" : "مخفية";
+                  String shortcutsStatus = showShortcutsBar() ? "ظاهرة" : "مخفية";
+                  String sidebarStatus = showSidebar() ? "ظاهرة" : "مخفية";
+                  String clockStatus = isClock24h() ? "24 ساعة" : "12 ساعة";
+                  App dvbApp = findAppByPkg(prefs.getString("default_dvb_pkg", ""));
+                  String dvbCurrent = dvbApp != null ? dvbApp.name : "تلقائي";
 
                   String[] items = {
                       "تغيير نمط الواجهة بالكامل (" + styleCurrent + ")",
                       "لون شريط/إطار التنقل (" + focusColorCurrent + ")",
                       "إعدادات الرسوم المتحركة (" + animEffectCurrent + ")",
+                      "التحكم بحجم البوسترات (" + posterScaleCurrent + ")",
+                      "استدارة حواف البوسترات (" + posterRadiusCurrent + ")",
+                      "تعتيم/شفافية البوسترات (" + posterDimCurrent + ")",
+                      "إظهار/إخفاء أيقونة التشغيل ▶ (" + playStatus + ")",
                       "تخصيص تطبيق لكل بوستر (النمط الحديث)",
+                      "تطبيق DVB / Channel الافتراضي (" + dvbCurrent + ")",
                       "تغيير الخلفية (" + bgCurrent + ")",
                       "إضافة خلفية من اختياري (من الجهاز)",
                       "تغيير البوسترات ببوستر من اختياري",
                       "التحكم بحجم الواجهة (" + scaleCurrent + ")",
                       "إظهار/إخفاء شارات البوسترات (" + badgeStatus + ")",
+                      "إظهار/إخفاء شريط الاختصارات (" + shortcutsStatus + ")",
+                      "إظهار/إخفاء القائمة الجانبية (" + sidebarStatus + ")",
+                      "تنسيق الساعة (" + clockStatus + ")",
                       "إدارة تطبيقات قائمة OTHER",
                       "تفريغ قائمة OTHER",
                       "إعادة ضبط إعدادات اللانشر"
@@ -1129,8 +1239,19 @@ jobs:
                           } else if (which == 2) {
                               openAnimEffectSettings();
                           } else if (which == 3) {
-                              openCardBindPicker();
+                              openPosterSizeSettings();
                           } else if (which == 4) {
+                              openPosterRadiusSettings();
+                          } else if (which == 5) {
+                              openPosterDimSettings();
+                          } else if (which == 6) {
+                              prefs.edit().putBoolean("show_play_icons", !showPlayIcons()).apply();
+                              recreate();
+                          } else if (which == 7) {
+                              openCardBindPicker();
+                          } else if (which == 8) {
+                              openDefaultDvbPicker();
+                          } else if (which == 9) {
                               int cur = prefs.getInt("bg_theme", defaultBg);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر خلفية اللانشر")
@@ -1146,11 +1267,11 @@ jobs:
                                       openLauncherSettings();
                                   })
                                   .show();
-                          } else if (which == 5) {
+                          } else if (which == 10) {
                               pickImageFromDevice(REQ_PICK_BG);
-                          } else if (which == 6) {
+                          } else if (which == 11) {
                               openPosterPicker();
-                          } else if (which == 7) {
+                          } else if (which == 12) {
                               int cur = prefs.getInt("ui_scale_idx", 2);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("التحكم بحجم الواجهة")
@@ -1160,16 +1281,24 @@ jobs:
                                       recreate();
                                   })
                                   .show();
-                          } else if (which == 8) {
-                              boolean next = !showPosterBadges();
-                              prefs.edit().putBoolean("show_badges", next).apply();
+                          } else if (which == 13) {
+                              prefs.edit().putBoolean("show_badges", !showPosterBadges()).apply();
                               recreate();
-                          } else if (which == 9) {
+                          } else if (which == 14) {
+                              prefs.edit().putBoolean("show_shortcuts_bar", !showShortcutsBar()).apply();
+                              recreate();
+                          } else if (which == 15) {
+                              prefs.edit().putBoolean("show_sidebar", !showSidebar()).apply();
+                              recreate();
+                          } else if (which == 16) {
+                              prefs.edit().putBoolean("clock_24h", !isClock24h()).apply();
+                              recreate();
+                          } else if (which == 17) {
                               choose("OTHER_CUSTOM");
-                          } else if (which == 10) {
+                          } else if (which == 18) {
                               prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                               Toast.makeText(this, "تم تفريغ قائمة OTHER", Toast.LENGTH_SHORT).show();
-                          } else if (which == 11) {
+                          } else if (which == 19) {
                               File bg = customBgFile();
                               if (bg.exists()) bg.delete();
                               for (String k : POSTER_KEYS) {
@@ -1180,6 +1309,14 @@ jobs:
                                   .remove("launcher_style")
                                   .remove("bg_theme")
                                   .remove("ui_scale_idx")
+                                  .remove("poster_scale_idx")
+                                  .remove("poster_radius_idx")
+                                  .remove("poster_dim_idx")
+                                  .remove("show_play_icons")
+                                  .remove("show_shortcuts_bar")
+                                  .remove("show_sidebar")
+                                  .remove("clock_24h")
+                                  .remove("default_dvb_pkg")
                                   .remove("focus_mode")
                                   .remove("focus_color")
                                   .remove("anim_effect")
@@ -1341,8 +1478,9 @@ jobs:
                   topBar.addView(weatherBox, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock clock = new TextClock(this);
-                  clock.setFormat12Hour("HH:mm");
-                  clock.setFormat24Hour("HH:mm");
+                  String fmt = isClock24h() ? "HH:mm" : "hh:mm a";
+                  clock.setFormat12Hour(fmt);
+                  clock.setFormat24Hour(fmt);
                   clock.setTextColor(Color.WHITE);
                   clock.setTextSize(23);
                   topBar.addView(clock);
@@ -1539,8 +1677,9 @@ jobs:
                   topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   TextClock topClock = new TextClock(this);
-                  topClock.setFormat12Hour("HH:mm");
-                  topClock.setFormat24Hour("HH:mm");
+                  String fmt = isClock24h() ? "HH:mm" : "hh:mm a";
+                  topClock.setFormat12Hour(fmt);
+                  topClock.setFormat24Hour(fmt);
                   topClock.setTextColor(Color.WHITE);
                   topClock.setTextSize(15);
                   topClock.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1595,13 +1734,16 @@ jobs:
               }
 
               FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt, boolean hideBadge) {
+                  final int radDp = posterRadiusDp();
+                  final float dimAlpha = posterDimAlpha();
+
                   FrameLayout f = new FrameLayout(this);
                   f.setClipChildren(true);
                   f.setClipToPadding(true);
                   f.setLongClickable(true);
                   f.setOutlineProvider(new ViewOutlineProvider() {
                       @Override public void getOutline(View view, Outline outline) {
-                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radDp));
                       }
                   });
                   f.setClipToOutline(true);
@@ -1610,6 +1752,7 @@ jobs:
                   final ImageView art = new ImageView(this);
                   art.setScaleType(customArt != null ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_XY);
                   art.setImageDrawable(customArt != null ? customArt : posterDrawable(mode, c1, c2));
+                  art.setAlpha(dimAlpha);
                   f.addView(art, new FrameLayout.LayoutParams(-1, -1));
 
                   final View glow = new View(this);
@@ -1624,7 +1767,7 @@ jobs:
                   f.addView(sweep, new FrameLayout.LayoutParams(dp(80), -1));
 
                   final View focusBorder = new View(this);
-                  focusBorder.setBackground(borderShape(4, true));
+                  focusBorder.setBackground(borderShape(radDp, true));
                   focusBorder.setVisibility(View.INVISIBLE);
                   f.addView(focusBorder, new FrameLayout.LayoutParams(-1, -1));
 
@@ -1650,7 +1793,7 @@ jobs:
                       f.addView(badge, bp);
                   }
 
-                  if (playBtn) {
+                  if (playBtn && showPlayIcons()) {
                       TextView play = text("▶", 9, Color.WHITE, false);
                       play.setGravity(Gravity.CENTER);
                       GradientDrawable ring = new GradientDrawable();
@@ -1856,7 +1999,9 @@ jobs:
                       p.setMargins(0, dp(5), dp(8), dp(5));
                       side.addView(v, p);
                   }
-                  root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
+                  if (showSidebar()) {
+                      root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
+                  }
 
                   LinearLayout middle = box(true, true);
 
@@ -1870,20 +2015,22 @@ jobs:
                   Drawable sportArt = posterOrCustom("sport");
                   Drawable kidsArt = posterOrCustom("kids");
 
+                  float pScale = posterScale();
+
                   LinearLayout row1 = box(false, true);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
-                  add(row1, onlineTv, 2.35f, 4);
-                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f, 4);
-                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f, 4);
-                  add(row1, card("Animi", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f, 4);
-                  add(middle, row1, 2.15f, 2);
+                  add(row1, onlineTv, 2.35f * pScale, 4);
+                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f * pScale, 4);
+                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f * pScale, 4);
+                  add(row1, card("Animi", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f * pScale, 4);
+                  add(middle, row1, 2.15f * pScale, 2);
 
                   LinearLayout row2 = box(false, true);
-                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, arabicArt, arabicArt != null), 1f, 4);
-                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, kurdishArt, kurdishArt != null), 1f, 4);
-                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, sportArt, sportArt != null), 1f, 4);
-                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, kidsArt, kidsArt != null), 1f, 4);
-                  add(middle, row2, 1.25f, 2);
+                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, arabicArt, arabicArt != null), 1f * pScale, 4);
+                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, kurdishArt, kurdishArt != null), 1f * pScale, 4);
+                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, sportArt, sportArt != null), 1f * pScale, 4);
+                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, kidsArt, kidsArt != null), 1f * pScale, 4);
+                  add(middle, row2, 1.25f * pScale, 2);
 
                   LinearLayout row3 = box(false, true);
                   add(row3, bottomTile("Instagram", 0xFFD81B60, 0xFF8E24AA, Color.WHITE, false, () -> launchApp("instagram", "https://www.instagram.com")), 1f, 4);
@@ -1898,6 +2045,9 @@ jobs:
                   right.setPadding(dp(10), dp(4), 0, 0);
 
                   TextClock clock = new TextClock(this);
+                  String fmt = isClock24h() ? "HH:mm" : "hh:mm a";
+                  clock.setFormat12Hour(fmt);
+                  clock.setFormat24Hour(fmt);
                   clock.setTextColor(Color.WHITE);
                   clock.setTextSize(20);
                   clock.setTypeface(Typeface.DEFAULT_BOLD);
@@ -1928,13 +2078,15 @@ jobs:
                       }
                       add(right, pair, 1f, 2);
                   }
-                  root.addView(right, new LinearLayout.LayoutParams(dp(132), -1));
+                  if (showShortcutsBar()) {
+                      root.addView(right, new LinearLayout.LayoutParams(dp(132), -1));
+                  }
 
                   setContentView(outer);
 
-                  forceEntrance(side, -dp(36), 0.96f, 40L, 340L);
+                  if (showSidebar()) forceEntrance(side, -dp(36), 0.96f, 40L, 340L);
                   forceEntrance(middle, 0f, 0.93f, 110L, 400L);
-                  forceEntrance(right, dp(36), 0.96f, 180L, 340L);
+                  if (showShortcutsBar()) forceEntrance(right, dp(36), 0.96f, 180L, 340L);
 
                   onlineTv.requestFocus();
               }
@@ -1990,6 +2142,11 @@ jobs:
               }
 
               void launchGlide() {
+                  App pinned = findAppByPkg(prefs.getString("default_dvb_pkg", ""));
+                  if (pinned != null) {
+                      open(pinned.intent);
+                      return;
+                  }
                   for (App a : apps) {
                       String p = a.pkg == null ? "" : a.pkg.toLowerCase(Locale.ROOT);
                       String n = a.name == null ? "" : a.name.toLowerCase(Locale.ROOT);
@@ -2002,6 +2159,11 @@ jobs:
               }
 
               void launchChannel(String fallbackCat) {
+                  App pinned = findAppByPkg(prefs.getString("default_dvb_pkg", ""));
+                  if (pinned != null) {
+                      open(pinned.intent);
+                      return;
+                  }
                   String[] hints = { "glide", "dvb", "sat", "tvinput", "livetv", "tuner", "channel", "dtv", "iptv" };
                   for (String h : hints) {
                       for (App a : apps) {
@@ -2092,8 +2254,9 @@ jobs:
                   }
 
                   TextClock topClock = new TextClock(this);
-                  topClock.setFormat12Hour("HH:mm");
-                  topClock.setFormat24Hour("HH:mm");
+                  String fmt = isClock24h() ? "HH:mm" : "hh:mm a";
+                  topClock.setFormat12Hour(fmt);
+                  topClock.setFormat24Hour(fmt);
                   topClock.setTextColor(Color.WHITE);
                   topClock.setTextSize(16);
                   topClock.setTypeface(Typeface.DEFAULT_BOLD);
