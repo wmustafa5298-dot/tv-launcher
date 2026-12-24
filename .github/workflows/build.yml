@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 54; versionName '50.4-SMOOTH-FOCUS' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 55; versionName '50.5-FIXED-LAYOUT' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -223,7 +223,7 @@ jobs:
               GradientDrawable borderShape(int radiusDp, boolean registerLive) {
                   GradientDrawable g = new GradientDrawable();
                   g.setCornerRadius(dp(radiusDp));
-                  g.setStroke(dp(2), currentFocusColor());
+                  g.setStroke(dp(3), currentFocusColor());
                   if (registerLive) liveFocusBorders.add(g);
                   return g;
               }
@@ -678,7 +678,7 @@ jobs:
               void refreshFocusBordersColor() {
                   int col = currentFocusColor();
                   for (GradientDrawable g : liveFocusBorders) {
-                      g.setStroke(dp(2), col);
+                      g.setStroke(dp(3), col);
                   }
               }
 
@@ -694,8 +694,8 @@ jobs:
                           long elapsed = SystemClock.uptimeMillis() - start;
                           float phase = (elapsed % 1400L) / 1400f;
                           float wave = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2.0);
-                          float baseAlpha = (fx == 1) ? 0.16f : 0.08f;
-                          float amp = (fx == 1) ? 0.18f : 0.10f;
+                          float baseAlpha = (fx == 1) ? 0.14f : 0.06f;
+                          float amp = (fx == 1) ? 0.14f : 0.08f;
                           glow.setAlpha(baseAlpha + wave * amp);
                           choreographer.postFrameCallback(this);
                       }
@@ -714,11 +714,11 @@ jobs:
                   stopViewAnim(viewSweepCbs, sweep);
                   final float fromX = -dp(90);
                   final float toX = dp(210);
-                  final float peakAlpha = (fx == 1) ? 0.35f : 0.22f;
+                  final float peakAlpha = (fx == 1) ? 0.30f : 0.18f;
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(fromX);
                   sweep.setAlpha(peakAlpha);
-                  Choreographer.FrameCallback cb = runForcedAnim(380L, true, new AnimStep() {
+                  Choreographer.FrameCallback cb = runForcedAnim(360L, true, new AnimStep() {
                       @Override public void onProgress(float p) {
                           sweep.setTranslationX(fromX + (toX - fromX) * p);
                           sweep.setAlpha(peakAlpha * (1f - p));
@@ -740,13 +740,9 @@ jobs:
                   float targetScale = 1f;
                   if (focus) {
                       if (fx == 4) targetScale = 1.005f;
-                      else if (fx == 1) targetScale = Math.min(1.04f, scaleTo + 0.01f);
-                      else targetScale = Math.min(1.035f, scaleTo);
+                      else if (fx == 1) targetScale = Math.min(1.035f, scaleTo);
+                      else targetScale = Math.min(1.025f, scaleTo);
                   }
-
-                  final float startLift = v.getTranslationY();
-                  float targetLift = 0f;
-                  if (focus && fx == 2) targetLift = -dp(2);
 
                   if (art != null) {
                       art.setTranslationX(0f);
@@ -754,71 +750,42 @@ jobs:
                   }
 
                   if (focus) {
-                      v.bringToFront();
-                      ViewParent p = v.getParent();
-                      if (p instanceof ViewGroup) ((ViewGroup) p).bringToFront();
-                      v.setElevation(dp(8));
-
                       if (border != null) {
                           Drawable bg = border.getBackground();
                           if (bg instanceof GradientDrawable) {
-                              ((GradientDrawable) bg).setStroke(dp(2), currentFocusColor());
+                              ((GradientDrawable) bg).setStroke(dp(3), currentFocusColor());
                           }
                           border.setVisibility(View.VISIBLE);
                           border.setAlpha(1f);
                       }
                       if (glow != null) {
                           int fc = currentFocusColor();
-                          glow.setBackgroundColor((0x1E << 24) | (fc & 0x00FFFFFF));
+                          glow.setBackgroundColor((0x1A << 24) | (fc & 0x00FFFFFF));
                           glow.setVisibility(View.VISIBLE);
                       }
                       startForcedPulse(glow, border);
                       playForcedSweep(sweep);
                   } else {
-                      v.setElevation(0f);
                       if (border != null) border.setVisibility(View.INVISIBLE);
                       if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
                   }
 
-                  long dur = focus ? 150L : 120L;
+                  long dur = focus ? 130L : 100L;
                   final float finalTargetScale = targetScale;
-                  final float finalTargetLift = targetLift;
                   Choreographer.FrameCallback cb = runForcedAnim(dur, true, new AnimStep() {
                       @Override public void onProgress(float p) {
                           v.setScaleX(startScaleX + (finalTargetScale - startScaleX) * p);
                           v.setScaleY(startScaleY + (finalTargetScale - startScaleY) * p);
-                          v.setTranslationY(startLift + (finalTargetLift - startLift) * p);
                       }
                   }, null);
                   viewScaleCbs.put(v, cb);
               }
 
               void forceEntrance(final View v, final float fromX, final float fromScale, final long delayMs, final long durationMs) {
-                  if (animEffectIdx() == 4) {
-                      v.setAlpha(1f);
-                      v.setTranslationX(0f);
-                      v.setScaleX(1f);
-                      v.setScaleY(1f);
-                      return;
-                  }
-                  v.setAlpha(0f);
-                  v.setTranslationX(fromX);
-                  v.setScaleX(fromScale);
-                  v.setScaleY(fromScale);
-                  v.postDelayed(new Runnable() {
-                      @Override public void run() {
-                          if (isFinishing() || isDestroyed()) return;
-                          runForcedAnim(durationMs, true, new AnimStep() {
-                              @Override public void onProgress(float p) {
-                                  v.setAlpha(p);
-                                  v.setTranslationX(fromX * (1f - p));
-                                  float s = fromScale + (1f - fromScale) * p;
-                                  v.setScaleX(s);
-                                  v.setScaleY(s);
-                              }
-                          }, null);
-                      }
-                  }, delayMs);
+                  v.setAlpha(1f);
+                  v.setTranslationX(0f);
+                  v.setScaleX(1f);
+                  v.setScaleY(1f);
               }
 
               File customBgFile() { return new File(getFilesDir(), "custom_bg.jpg"); }
@@ -1696,7 +1663,6 @@ jobs:
                   f.setClipChildren(true);
                   f.setClipToPadding(true);
                   f.setLongClickable(true);
-                  f.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                   f.setOutlineProvider(new ViewOutlineProvider() {
                       @Override public void getOutline(View view, Outline outline) {
                           outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radDp));
@@ -1840,7 +1806,7 @@ jobs:
                   final View ring = new View(this);
                   final GradientDrawable rg = new GradientDrawable();
                   rg.setCornerRadius(dp(14));
-                  rg.setStroke(dp(2), 0x00FFFFFF);
+                  rg.setStroke(dp(3), 0x00FFFFFF);
                   ring.setBackground(rg);
                   liveFocusBorders.add(rg);
                   FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(48), dp(48));
@@ -1849,13 +1815,13 @@ jobs:
 
                   f.setOnFocusChangeListener((v, focus) -> {
                       int fc = currentFocusColor();
-                      rg.setStroke(dp(focus ? 2 : 2), focus ? fc : 0x00FFFFFF);
+                      rg.setStroke(dp(3), focus ? fc : 0x00FFFFFF);
                       tileBg.setStroke(dp(focus ? 2 : 1), focus ? fc : 0x66FFFFFF);
                       if (focus && subLabel != null) {
                           subLabel.setText(slotTitle(idx));
-                          runForcedAnim(220L, true, p -> subLabel.setAlpha(0.35f + 0.65f * p), null);
+                          runForcedAnim(200L, true, p -> subLabel.setAlpha(0.35f + 0.65f * p), null);
                       }
-                      forceFocusAnim(v, focus, 1.06f, img, glow, ring, null);
+                      forceFocusAnim(v, focus, 1.05f, img, glow, ring, null);
                   });
 
                   f.setOnClickListener(v -> {
@@ -1876,7 +1842,6 @@ jobs:
                   FrameLayout boxTile = new FrameLayout(this);
                   boxTile.setFocusable(true);
                   boxTile.setClipChildren(true);
-                  boxTile.setLayerType(View.LAYER_TYPE_HARDWARE, null);
                   boxTile.setOutlineProvider(new ViewOutlineProvider() {
                       @Override public void getOutline(View view, Outline outline) {
                           outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
@@ -1961,7 +1926,7 @@ jobs:
                       root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
                   }
 
-                  LinearLayout middle = box(true, true);
+                  LinearLayout middle = box(true, false);
 
                   Drawable onlineArt = posterOrCustom("online_tv");
                   Drawable moviesArt = posterOrCustom("movies");
@@ -1975,28 +1940,28 @@ jobs:
 
                   float pScale = posterScale();
 
-                  LinearLayout row1 = box(false, true);
+                  LinearLayout row1 = box(false, false);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f * pScale, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f * pScale, 4);
                   add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f * pScale, 4);
                   add(row1, card("Animi", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f * pScale, 4);
-                  add(middle, row1, 2.15f * pScale, 2);
+                  add(middle, row1, 2.15f * pScale, 4);
 
-                  LinearLayout row2 = box(false, true);
+                  LinearLayout row2 = box(false, false);
                   add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, arabicArt, arabicArt != null), 1f * pScale, 4);
                   add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, kurdishArt, kurdishArt != null), 1f * pScale, 4);
                   add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, sportArt, sportArt != null), 1f * pScale, 4);
                   add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, kidsArt, kidsArt != null), 1f * pScale, 4);
-                  add(middle, row2, 1.25f * pScale, 2);
+                  add(middle, row2, 1.25f * pScale, 4);
 
-                  LinearLayout row3 = box(false, true);
+                  LinearLayout row3 = box(false, false);
                   add(row3, bottomTile("Instagram", 0xFFD81B60, 0xFF8E24AA, Color.WHITE, false, () -> launchApp("instagram", "https://www.instagram.com")), 1f, 4);
                   add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
                   add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> store()), 1f, 4);
                   add(row3, bottomTile("Netflix", 0xFFB71C1C, 0xFF2B0606, Color.WHITE, false, () -> launchApp("netflix", "https://www.netflix.com")), 1f, 4);
                   add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
-                  add(middle, row3, 0.9f, 2);
+                  add(middle, row3, 0.9f, 4);
                   root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
 
                   LinearLayout right = box(true, false);
@@ -2041,11 +2006,6 @@ jobs:
                   }
 
                   setContentView(outer);
-
-                  if (showSidebar()) forceEntrance(side, -dp(36), 0.96f, 40L, 340L);
-                  forceEntrance(middle, 0f, 0.93f, 110L, 400L);
-                  if (showShortcutsBar()) forceEntrance(right, dp(36), 0.96f, 180L, 340L);
-
                   onlineTv.requestFocus();
               }
 
