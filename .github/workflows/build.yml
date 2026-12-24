@@ -49,7 +49,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 39; versionName '39.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 40; versionName '39.1' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -190,7 +190,6 @@ jobs:
                           fill.setStyle(Paint.Style.FILL);
 
                           if (kind == 0) {
-                              // Satellite dish (Installation)
                               RectF dish = new RectF(cx - s * 0.34f, cy - s * 0.24f, cx + s * 0.22f, cy + s * 0.32f);
                               canvas.drawArc(dish, 25f, 155f, false, fill);
                               canvas.drawLine(cx - s * 0.05f, cy + s * 0.14f, cx + s * 0.22f, cy - s * 0.16f, stroke);
@@ -201,7 +200,6 @@ jobs:
                               RectF wave2 = new RectF(cx + s * 0.16f, cy - s * 0.44f, cx + s * 0.46f, cy - s * 0.14f);
                               canvas.drawArc(wave2, 195f, 70f, false, stroke);
                           } else if (kind == 1) {
-                              // TV box with play triangle (Channel)
                               RectF tv = new RectF(cx - s * 0.40f, cy - s * 0.26f, cx + s * 0.40f, cy + s * 0.26f);
                               canvas.drawRoundRect(tv, s * 0.09f, s * 0.09f, stroke);
                               Path tri = new Path();
@@ -212,7 +210,6 @@ jobs:
                               canvas.drawPath(tri, fill);
                               canvas.drawLine(cx - s * 0.20f, cy + s * 0.37f, cx + s * 0.20f, cy + s * 0.37f, stroke);
                           } else if (kind == 2) {
-                              // Gear (DVB Setting)
                               float outerR = s * 0.34f;
                               float innerR = s * 0.24f;
                               int teeth = 8;
@@ -223,10 +220,11 @@ jobs:
                                   canvas.drawCircle(tx, ty, s * 0.075f, fill);
                               }
                               canvas.drawCircle(cx, cy, innerR, fill);
-                              fill.setColor(0xFFD68910);
-                              canvas.drawCircle(cx, cy, s * 0.12f, fill);
+                              Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              hole.setColor(0xFFD68910);
+                              hole.setStyle(Paint.Style.FILL);
+                              canvas.drawCircle(cx, cy, s * 0.12f, hole);
                           } else {
-                              // 4 rounded squares (Other)
                               float pad = s * 0.08f;
                               float sz = s * 0.32f;
                               float rad = s * 0.07f;
@@ -1681,7 +1679,7 @@ jobs:
               }
           }
           EOF
-      - run: gradle :app:assembleDebug
+      - run: gradle :app:assembleDebug --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: shashti-apk
