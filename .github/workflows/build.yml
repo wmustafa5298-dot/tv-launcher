@@ -41,6 +41,7 @@ jobs:
           copy_asset "style3_bg"
           copy_asset "icone_bg"
           copy_asset "preview_banner"
+          copy_asset "welcome_bg"
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -52,7 +53,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 57; versionName '50.7-REAL-I18N-SMOOTH-APPLE-OTHER' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 59; versionName '50.9-WELCOME-INIT-SCREEN' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -81,8 +82,8 @@ jobs:
                 </intent-filter>
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
-                  <category android:name="android.intent.action.HOME"/>
-                  <category android:name="android.intent.action.DEFAULT"/>
+                  <category android:name="android.intent.category.HOME"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
                 </intent-filter>
               </activity>
             </application>
@@ -123,6 +124,9 @@ jobs:
               TextView rightSubLabel;
               FrameLayout outerRoot;
               FrameLayout appsLayer;
+              FrameLayout splashLayer;
+              boolean splashShownThisSession = false;
+              boolean splashDismissing = false;
               Dialog glassSettingsDialog;
               ImageView iconeAllAppsPreview;
               String currentAppsCat = null;
@@ -322,6 +326,166 @@ jobs:
               }
 
               boolean showPosterBadges() { return prefs.getBoolean("show_badges", true); }
+              boolean showWelcomeSplash() { return prefs.getBoolean("show_splash", true); }
+
+              Drawable buildWelcomeBgDrawable() {
+                  Drawable assetBg = drawableByName("welcome_bg");
+                  if (assetBg != null) return assetBg;
+
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          int w = canvas.getWidth();
+                          int h = canvas.getHeight();
+                          if (w <= 0 || h <= 0) return;
+
+                          Paint sky = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          sky.setShader(new LinearGradient(
+                              0f, 0f, w * 0.95f, h * 0.72f,
+                              new int[] { 0xFF091B33, 0xFF123659, 0xFF28264C, 0xFF0B1320 },
+                              new float[] { 0f, 0.45f, 0.82f, 1f },
+                              Shader.TileMode.CLAMP
+                          ));
+                          canvas.drawRect(0, 0, w, h, sky);
+
+                          Paint trails = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          trails.setStrokeCap(Paint.Cap.ROUND);
+                          Random rnd = new Random(509L);
+                          for (int i = 0; i < 68; i++) {
+                              float sx = rnd.nextFloat() * w * 1.15f;
+                              float sy = rnd.nextFloat() * h * 0.65f;
+                              float len = 36f + rnd.nextFloat() * 140f;
+                              float dx = -len * 0.85f;
+                              float dy = len * 0.52f;
+                              trails.setStrokeWidth(0.7f + rnd.nextFloat() * 1.4f);
+                              trails.setColor((0x28 + rnd.nextInt(0x55)) << 24 | 0x00DCEBFF);
+                              canvas.drawLine(sx, sy, sx + dx, sy + dy, trails);
+                          }
+
+                          Paint mist = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          mist.setShader(new LinearGradient(
+                              0f, h * 0.58f, 0f, h,
+                              new int[] { 0x00132A42, 0x661C4D6E, 0xCC0A1624, 0xFF05080D },
+                              null, Shader.TileMode.CLAMP
+                          ));
+                          canvas.drawRect(0, h * 0.55f, w, h, mist);
+
+                          Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          glow.setShader(new RadialGradient(
+                              w * 0.24f, h * 0.82f, w * 0.24f,
+                              0x88D98A2B, 0x00000000, Shader.TileMode.CLAMP
+                          ));
+                          canvas.drawRect(0, h * 0.55f, w * 0.65f, h, glow);
+
+                          Path ridge = new Path();
+                          ridge.moveTo(0f, h);
+                          ridge.lineTo(0f, h * 0.72f);
+                          ridge.lineTo(w * 0.14f, h * 0.68f);
+                          ridge.lineTo(w * 0.29f, h * 0.71f);
+                          ridge.lineTo(w * 0.43f, h * 0.63f);
+                          ridge.lineTo(w * 0.57f, h * 0.65f);
+                          ridge.lineTo(w * 0.69f, h * 0.59f);
+                          ridge.lineTo(w * 0.81f, h * 0.66f);
+                          ridge.lineTo(w * 0.93f, h * 0.64f);
+                          ridge.lineTo(w * 1.0f, h * 0.69f);
+                          ridge.lineTo(w * 1.0f, h);
+                          ridge.close();
+                          Paint ridgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          ridgePaint.setColor(0xFF080E16);
+                          canvas.drawPath(ridge, ridgePaint);
+
+                          Path forest = new Path();
+                          forest.moveTo(0f, h);
+                          float step = Math.max(12f, w / 90f);
+                          for (float x = 0f; x <= w + step; x += step) {
+                              float peak = (float) (Math.sin(x * 0.045f) * 8f + Math.cos(x * 0.13f) * 5f);
+                              float y = h * 0.87f + peak - (rnd.nextFloat() * 7f);
+                              forest.lineTo(x, y);
+                          }
+                          forest.lineTo(w, h);
+                          forest.close();
+                          Paint forestPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          forestPaint.setColor(0xFF05070B);
+                          canvas.drawPath(forest, forestPaint);
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+                  };
+              }
+
+              void dismissSplashLayer() {
+                  if (splashLayer == null || outerRoot == null || splashDismissing) return;
+                  splashDismissing = true;
+                  final FrameLayout target = splashLayer;
+                  runForcedAnim(320L, true, p -> target.setAlpha(1f - p), () -> {
+                      if (outerRoot != null) outerRoot.removeView(target);
+                      if (splashLayer == target) splashLayer = null;
+                      splashDismissing = false;
+                  });
+              }
+
+              void attachWelcomeSplashIfNeeded() {
+                  if (!showWelcomeSplash() || splashShownThisSession || outerRoot == null) return;
+                  splashShownThisSession = true;
+                  splashDismissing = false;
+
+                  final FrameLayout overlay = new FrameLayout(this);
+                  overlay.setClickable(true);
+                  overlay.setFocusable(true);
+                  overlay.setBackground(buildWelcomeBgDrawable());
+
+                  LinearLayout center = box(true, false);
+                  center.setGravity(Gravity.CENTER);
+                  FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+                  clp.bottomMargin = dp(24);
+                  overlay.addView(center, clp);
+
+                  TextView welcomeTv = new TextView(this);
+                  welcomeTv.setText("Welcome");
+                  welcomeTv.setTextColor(0xF5FFFFFF);
+                  welcomeTv.setTextSize(54);
+                  welcomeTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+                  welcomeTv.setGravity(Gravity.CENTER);
+                  welcomeTv.setShadowLayer(12f, 0f, 3f, 0x99000000);
+                  center.addView(welcomeTv);
+
+                  View divider = new View(this);
+                  divider.setBackgroundColor(0xCCF1F5F9);
+                  LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(420), dp(1));
+                  dlp.topMargin = dp(10);
+                  dlp.bottomMargin = dp(18);
+                  center.addView(divider, dlp);
+
+                  TextView initTv = new TextView(this);
+                  initTv.setText("Software is initializing, please wait...");
+                  initTv.setTextColor(0xF2FFFFFF);
+                  initTv.setTextSize(20);
+                  initTv.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+                  initTv.setGravity(Gravity.CENTER);
+                  initTv.setShadowLayer(8f, 0f, 2f, 0x99000000);
+                  center.addView(initTv);
+
+                  overlay.setOnClickListener(v -> dismissSplashLayer());
+                  overlay.setOnKeyListener((v, keyCode, event) -> {
+                      if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                          dismissSplashLayer();
+                          return true;
+                      }
+                      return false;
+                  });
+
+                  splashLayer = overlay;
+                  outerRoot.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+                  overlay.requestFocus();
+
+                  center.setAlpha(0f);
+                  runForcedAnim(420L, true, p -> center.setAlpha(p), null);
+                  overlay.postDelayed(() -> {
+                      if (!isFinishing() && !isDestroyed() && splashLayer == overlay) {
+                          dismissSplashLayer();
+                      }
+                  }, 2400L);
+              }
 
               App findAppByPkg(String pkg) {
                   if (pkg == null || pkg.isEmpty()) return null;
@@ -477,6 +641,7 @@ jobs:
                   String c = langCode();
                   if ("en".equals(c)) {
                       switch (key) {
+                          case "splash_toggle": return "Welcome Screen";
                           case "settings_title": return "Shashti Settings (Apple Glass)";
                           case "settings_sub": return "Translucent Glass • MENU opens here";
                           case "lang": return "Language";
@@ -595,6 +760,7 @@ jobs:
                   }
                   if ("fa".equals(c)) {
                       switch (key) {
+                          case "splash_toggle": return "صفحه خوش‌آمدگویی";
                           case "settings_title": return "تنظیمات شاشتی (Apple Glass)";
                           case "settings_sub": return "نمای شیشه‌ای شفاف • دکمه MENU";
                           case "lang": return "زبان";
@@ -713,6 +879,7 @@ jobs:
                   }
                   if ("fr".equals(c)) {
                       switch (key) {
+                          case "splash_toggle": return "Écran d'accueil";
                           case "settings_title": return "Réglages Shashti (Apple Glass)";
                           case "settings_sub": return "Verre Apple TV • Touche MENU";
                           case "lang": return "Langue";
@@ -830,6 +997,7 @@ jobs:
                       }
                   }
                   switch (key) {
+                      case "splash_toggle": return "الواجهة الترحيبية";
                       case "settings_title": return "إعدادات شاشتي (Apple Glass)";
                       case "settings_sub": return "تصميم زجاجي شفاف • زر MENU يفتح هنا";
                       case "lang": return "اللغة";
@@ -1501,6 +1669,11 @@ jobs:
 
                   View[] rows = new View[] {
                       rLang,
+                      appleGlassRow(tr("splash_toggle"), showWelcomeSplash() ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("show_splash", !showWelcomeSplash()).apply();
+                          dlg.dismiss();
+                          openLauncherSettings();
+                      }),
                       appleGlassRow(tr("poster_size"), posterPctCurrent, this::openPosterSizeSliderDialog),
                       appleGlassRow(tr("style"), styleCurrent, () -> {
                           int cur = Math.max(0, Math.min(3, launcherStyle()));
@@ -1591,9 +1764,10 @@ jobs:
                               .remove("poster_dim_idx").remove("show_play_icons").remove("show_shortcuts_bar")
                               .remove("show_sidebar").remove("clock_24h").remove("default_dvb_pkg")
                               .remove("focus_mode").remove("focus_color").remove("anim_effect")
-                              .remove("show_badges").remove("lang_code").remove("cat_OTHER_CUSTOM");
+                              .remove("show_badges").remove("show_splash").remove("lang_code").remove("cat_OTHER_CUSTOM");
                           for (String ck : CARD_KEYS) ed.remove(cardPrefKey(ck));
                           ed.apply();
+                          splashShownThisSession = false;
                           dlg.dismiss();
                           recreate();
                       })
@@ -2279,11 +2453,13 @@ jobs:
 
                   if (launcherStyle() == 1) {
                       buildClassicLauncher(outer);
+                      attachWelcomeSplashIfNeeded();
                       setContentView(outer);
                       return;
                   }
                   if (launcherStyle() == 3) {
                       buildIconeLauncher(outer);
+                      attachWelcomeSplashIfNeeded();
                       setContentView(outer);
                       return;
                   }
@@ -2396,6 +2572,7 @@ jobs:
                       root.addView(right, new LinearLayout.LayoutParams(dp(132), -1));
                   }
 
+                  attachWelcomeSplashIfNeeded();
                   setContentView(outer);
                   onlineTv.requestFocus();
               }
@@ -2424,6 +2601,10 @@ jobs:
               }
 
               @Override public void onBackPressed() {
+                  if (splashLayer != null) {
+                      dismissSplashLayer();
+                      return;
+                  }
                   if (glassSettingsDialog != null && glassSettingsDialog.isShowing()) {
                       glassSettingsDialog.dismiss();
                       return;
@@ -2436,6 +2617,10 @@ jobs:
               @Override public boolean dispatchKeyEvent(KeyEvent event) {
                   if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                       int k = event.getKeyCode();
+                      if (splashLayer != null) {
+                          dismissSplashLayer();
+                          return true;
+                      }
                       if (k == KeyEvent.KEYCODE_MENU) {
                           if (glassSettingsDialog != null && glassSettingsDialog.isShowing()) {
                               glassSettingsDialog.dismiss();
