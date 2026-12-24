@@ -37,6 +37,7 @@ jobs:
           copy_asset "kurdish"
           copy_asset "sport"
           copy_asset "kids"
+          copy_asset "classic_bg"
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -48,7 +49,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 34; versionName '34.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 35; versionName '35.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -116,11 +117,60 @@ jobs:
               int launcherStyle() { return prefs.getInt("launcher_style", 0); }
 
               int[] currentBgColors() {
-                  int theme = prefs.getInt("bg_theme", 0);
+                  int theme = prefs.getInt("bg_theme", 3);
+                  if (theme == 0) return new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E };
                   if (theme == 1) return new int[] { 0xFF1A1B24, 0xFF0C0E16, 0xFF05060B };
                   if (theme == 2) return new int[] { 0xFF0D3B36, 0xFF081F2C, 0xFF040D14 };
-                  if (theme == 3) return new int[] { 0xFF321B3A, 0xFF162447, 0xFF0A1633 };
-                  return new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E };
+                  return new int[] { 0xFF4A223A, 0xFF1B2B4F, 0xFF0B1936 };
+              }
+
+              Drawable buildBackgroundDrawable() {
+                  int theme = prefs.getInt("bg_theme", launcherStyle() == 1 ? 3 : 0);
+                  if (theme == 3) {
+                      Drawable customBg = drawableByName("classic_bg");
+                      if (customBg != null) return customBg;
+                      return new Drawable() {
+                          @Override public void draw(Canvas canvas) {
+                              int w = canvas.getWidth();
+                              int h = canvas.getHeight();
+                              if (w <= 0 || h <= 0) return;
+
+                              Paint base = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              base.setShader(new LinearGradient(
+                                  0, 0, w, h,
+                                  new int[] { 0xFF4A203A, 0xFF1E2D52, 0xFF0B1B3B },
+                                  new float[] { 0f, 0.55f, 1f },
+                                  Shader.TileMode.CLAMP
+                              ));
+                              canvas.drawRect(0, 0, w, h, base);
+
+                              Paint sheen = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              sheen.setShader(new LinearGradient(
+                                  w * 0.25f, 0, w * 0.9f, h * 0.75f,
+                                  new int[] { 0x38FFFFFF, 0x12FFFFFF, 0x00FFFFFF },
+                                  new float[] { 0f, 0.45f, 1f },
+                                  Shader.TileMode.CLAMP
+                              ));
+                              Path diag = new Path();
+                              diag.moveTo(w * 0.42f, 0);
+                              diag.lineTo(w, 0);
+                              diag.lineTo(w, h * 0.65f);
+                              diag.close();
+                              canvas.drawPath(diag, sheen);
+
+                              Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
+                              glow.setShader(new RadialGradient(
+                                  w * 0.14f, h * 0.16f, Math.max(w, h) * 0.45f,
+                                  0x448E3A59, 0x000B1B3B, Shader.TileMode.CLAMP
+                              ));
+                              canvas.drawRect(0, 0, w, h, glow);
+                          }
+                          @Override public void setAlpha(int alpha) {}
+                          @Override public void setColorFilter(ColorFilter colorFilter) {}
+                          @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+                      };
+                  }
+                  return new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors());
               }
 
               float currentFocusScale() {
@@ -136,10 +186,9 @@ jobs:
 
               void applyBgTheme() {
                   if (outerRoot == null) return;
-                  Drawable bg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors());
-                  outerRoot.setBackground(bg);
+                  outerRoot.setBackground(buildBackgroundDrawable());
                   if (appsLayer != null && appsOpen) {
-                      appsLayer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors()));
+                      appsLayer.setBackground(buildBackgroundDrawable());
                   }
               }
 
@@ -171,6 +220,7 @@ jobs:
                   t.setText(s);
                   t.setTextSize(size);
                   t.setTextColor(color);
+                  t.setIncludeFontPadding(false);
                   if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
                   return t;
               }
@@ -329,11 +379,12 @@ jobs:
 
               void openLauncherSettings() {
                   final String[] styleNames = { "نمط شاشتي الحديث", "نمط DVB الكلاسيكي" };
-                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "أزرق كلاسيكي DVB" };
+                  final String[] bgNames = { "أزرق ملكي بنفسجي", "أسود داكن", "زمردي ليلي", "خلفية DVB الأصلية" };
                   final String[] focusNames = { "قياسي", "مريح (تكبير أكبر)", "هادئ" };
 
+                  int defaultBg = launcherStyle() == 1 ? 3 : 0;
                   String styleCurrent = styleNames[Math.max(0, Math.min(1, launcherStyle()))];
-                  String bgCurrent = bgNames[Math.max(0, Math.min(3, prefs.getInt("bg_theme", 0)))];
+                  String bgCurrent = bgNames[Math.max(0, Math.min(3, prefs.getInt("bg_theme", defaultBg)))];
                   String focusCurrent = focusNames[Math.max(0, Math.min(2, prefs.getInt("focus_mode", 0)))];
                   String badgeStatus = showPosterBadges() ? "مفعّلة" : "مخفية";
 
@@ -355,13 +406,13 @@ jobs:
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر نمط اللانشر")
                                   .setSingleChoiceItems(styleNames, cur, (dialog, idx) -> {
-                                      prefs.edit().putInt("launcher_style", idx).apply();
+                                      prefs.edit().putInt("launcher_style", idx).putInt("bg_theme", idx == 1 ? 3 : 0).apply();
                                       dialog.dismiss();
                                       recreate();
                                   })
                                   .show();
                           } else if (which == 1) {
-                              int cur = prefs.getInt("bg_theme", 0);
+                              int cur = prefs.getInt("bg_theme", defaultBg);
                               new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                                   .setTitle("اختر خلفية اللانشر")
                                   .setSingleChoiceItems(bgNames, cur, (dialog, idx) -> {
@@ -413,7 +464,7 @@ jobs:
 
                   TextView ic = text(icon, 15, Color.WHITE, true);
                   ic.setGravity(Gravity.CENTER);
-                  row.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
+                  row.addView(ic, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
                   TextView t = text(label, 13, Color.WHITE, true);
                   t.setSingleLine();
@@ -505,7 +556,8 @@ jobs:
                   col.setGravity(Gravity.CENTER);
                   col.setFocusable(true);
                   col.setClickable(true);
-                  col.setPadding(dp(22), dp(3), dp(22), dp(3));
+                  col.setMinimumWidth(dp(84));
+                  col.setPadding(dp(12), dp(4), dp(12), dp(4));
 
                   TextView ic = text(icon, 15, 0xFF142238, true);
                   ic.setGravity(Gravity.CENTER);
@@ -517,12 +569,13 @@ jobs:
 
                   TextView lbl = text(label, 12, Color.WHITE, false);
                   lbl.setSingleLine();
-                  lbl.setPadding(0, dp(2), 0, 0);
+                  lbl.setGravity(Gravity.CENTER);
+                  lbl.setPadding(0, dp(3), 0, 0);
                   col.addView(lbl);
 
                   col.setOnFocusChangeListener((v, f) -> {
-                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 14, true) : null);
-                      animateFocus(v, f, 1.06f, ic, null, null, null);
+                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 12, true) : null);
+                      animateFocus(v, f, 1.05f, ic, null, null, null);
                   });
                   col.setOnClickListener(v -> run.run());
                   return col;
@@ -530,12 +583,12 @@ jobs:
 
               void buildClassicLauncher(FrameLayout outer) {
                   int dm = getResources().getDisplayMetrics().widthPixels;
-                  int targetW = Math.min(dp(920), (int) (dm * 0.84f));
+                  int targetW = Math.min(dp(860), (int) (dm * 0.78f));
 
                   FrameLayout frameWrap = new FrameLayout(this);
                   FrameLayout.LayoutParams wrapLp = new FrameLayout.LayoutParams(targetW, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-                  wrapLp.topMargin = dp(24);
-                  wrapLp.bottomMargin = dp(20);
+                  wrapLp.topMargin = dp(34);
+                  wrapLp.bottomMargin = dp(26);
                   outer.addView(frameWrap, wrapLp);
 
                   LinearLayout page = box(true, false);
@@ -543,7 +596,7 @@ jobs:
 
                   LinearLayout topBar = box(false, false);
                   topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setPadding(dp(12), dp(2), dp(12), dp(8));
+                  topBar.setPadding(dp(10), dp(2), dp(10), dp(8));
 
                   TextView netStatus = text("☁  No Data!", 14, Color.WHITE, false);
                   topBar.addView(netStatus, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -564,7 +617,7 @@ jobs:
                   add(leftCol, classicSideBtn("Channel", "▶", 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
                   add(leftCol, classicSideBtn("DVB Setting", "⚙", 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
                   add(leftCol, classicSideBtn("Other", "▦", 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
-                  center.addView(leftCol, new LinearLayout.LayoutParams(dp(185), -1));
+                  center.addView(leftCol, new LinearLayout.LayoutParams(dp(175), -1));
 
                   Drawable moviesArt = drawableByName("movies");
                   Drawable seriesArt = drawableByName("series");
@@ -575,7 +628,7 @@ jobs:
                       () -> launchApp("netflix", "https://www.netflix.com")), 1.65f, 5);
                   add(topCards, classicCard("", "", 0xFF2C231D, 0xFF130E0C, Color.WHITE, true, seriesArt,
                       () -> youtube()), 1f, 5);
-                  add(rightArea, topCards, 1.3f, 2);
+                  add(rightArea, topCards, 1.28f, 2);
 
                   LinearLayout botCards = box(false, false);
                   add(botCards, classicCard("Google Play", "▶", 0xFFF5F7FA, 0xFFD7E0EC, 0xFF1F2937, false, null, () -> store()), 1f, 5);
@@ -589,7 +642,7 @@ jobs:
 
                   LinearLayout dock = box(false, false);
                   dock.setGravity(Gravity.CENTER);
-                  dock.setPadding(0, dp(8), 0, 0);
+                  dock.setPadding(0, dp(10), 0, 0);
                   dock.addView(classicDockItem("Home", "⌂", () -> closeAppsLayer()));
                   dock.addView(classicDockItem("Apps", "▦", () -> {
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
@@ -1049,7 +1102,7 @@ jobs:
                   FrameLayout rootOverlay = new FrameLayout(this);
                   rootOverlay.setClickable(true);
                   rootOverlay.setFocusable(false);
-                  rootOverlay.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, currentBgColors()));
+                  rootOverlay.setBackground(buildBackgroundDrawable());
                   rootOverlay.setPadding(dp(24), dp(18), dp(24), dp(16));
 
                   LinearLayout pageShell = box(true, true);
@@ -1118,7 +1171,7 @@ jobs:
 
                   LinearLayout dock = box(false, false);
                   dock.setGravity(Gravity.CENTER);
-                  dock.setPadding(0, dp(8), 0, 0);
+                  dock.setPadding(0, dp(10), 0, 0);
                   dock.addView(classicDockItem("Home", "⌂", () -> closeAppsLayer()));
                   dock.addView(classicDockItem("Apps", "▦", () -> {
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
