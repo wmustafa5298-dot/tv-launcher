@@ -15,26 +15,34 @@ jobs:
       - name: Create project
         run: |
           mkdir -p app/src/main/java/com/shashti/tv app/src/main/res/drawable
-          SANO_RES=""
-          if [ -f assets/sano.png ]; then
-            cp assets/sano.png app/src/main/res/drawable/sano.png
-            SANO_RES="sano"
-          elif [ -f assets/sano.jpg ]; then
-            cp assets/sano.jpg app/src/main/res/drawable/sano.jpg
-            SANO_RES="sano"
-          elif [ -f assets/sano.webp ]; then
-            cp assets/sano.webp app/src/main/res/drawable/sano.webp
-            SANO_RES="sano"
-          else
-            for f in assets/sano*; do
-              if [ -f "$f" ]; then
-                ext="${f##*.}"
-                cp "$f" "app/src/main/res/drawable/sano.${ext}"
-                SANO_RES="sano"
-                break
-              fi
-            done
-          fi
+          copy_asset() {
+            local base="$1"
+            if [ -f "assets/${base}.png" ]; then
+              cp "assets/${base}.png" "app/src/main/res/drawable/${base}.png"
+            elif [ -f "assets/${base}.jpg" ]; then
+              cp "assets/${base}.jpg" "app/src/main/res/drawable/${base}.jpg"
+            elif [ -f "assets/${base}.webp" ]; then
+              cp "assets/${base}.webp" "app/src/main/res/drawable/${base}.webp"
+            else
+              for f in assets/${base}*; do
+                if [ -f "$f" ]; then
+                  ext="${f##*.}"
+                  cp "$f" "app/src/main/res/drawable/${base}.${ext}"
+                  break
+                fi
+              done
+            fi
+          }
+
+          copy_asset "sano"
+          copy_asset "online_tv"
+          copy_asset "movies"
+          copy_asset "series"
+          copy_asset "arabic"
+          copy_asset "kurdish"
+          copy_asset "sport"
+          copy_asset "kids"
+
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositories { google(); mavenCentral() } }
@@ -216,8 +224,8 @@ jobs:
                   }
               }
 
-              Drawable sanoDrawable() {
-                  int resId = getResources().getIdentifier("sano", "drawable", getPackageName());
+              Drawable drawableByName(String name) {
+                  int resId = getResources().getIdentifier(name, "drawable", getPackageName());
                   if (resId != 0) {
                       Drawable d = getDrawable(resId);
                       if (d != null) return d;
@@ -417,7 +425,7 @@ jobs:
                   };
               }
 
-              FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt) {
+              FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt, boolean hideBadge) {
                   FrameLayout f = new FrameLayout(this);
                   f.setClipChildren(false);
                   f.setFocusable(true);
@@ -448,25 +456,27 @@ jobs:
                   focusBorder.setVisibility(View.INVISIBLE);
                   f.addView(focusBorder, new FrameLayout.LayoutParams(-1, -1));
 
-                  TextView badge = text(label, whiteBadge ? 12 : 11, whiteBadge ? 0xFF141414 : 0xFFEDEDED, true);
-                  badge.setGravity(Gravity.CENTER);
-                  if (whiteBadge) {
-                      GradientDrawable bg = new GradientDrawable();
-                      bg.setColor(Color.WHITE);
-                      bg.setCornerRadius(dp(2));
-                      badge.setBackground(bg);
-                      badge.setPadding(dp(10), dp(3), dp(10), dp(3));
-                  } else if (customArt != null) {
-                      GradientDrawable bg = new GradientDrawable();
-                      bg.setColor(0xCC0D111A);
-                      bg.setCornerRadius(dp(2));
-                      badge.setBackground(bg);
-                      badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                  if (!hideBadge) {
+                      TextView badge = text(label, whiteBadge ? 12 : 11, whiteBadge ? 0xFF141414 : 0xFFEDEDED, true);
+                      badge.setGravity(Gravity.CENTER);
+                      if (whiteBadge) {
+                          GradientDrawable bg = new GradientDrawable();
+                          bg.setColor(Color.WHITE);
+                          bg.setCornerRadius(dp(2));
+                          badge.setBackground(bg);
+                          badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+                      } else if (customArt != null) {
+                          GradientDrawable bg = new GradientDrawable();
+                          bg.setColor(0xCC0D111A);
+                          bg.setCornerRadius(dp(2));
+                          badge.setBackground(bg);
+                          badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                      }
+                      FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
+                      bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
+                      bp.setMargins(dp(whiteBadge ? 8 : 0), 0, 0, dp(whiteBadge ? 10 : 8));
+                      f.addView(badge, bp);
                   }
-                  FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
-                  bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
-                  bp.setMargins(dp(whiteBadge ? 8 : 0), 0, 0, dp(whiteBadge ? 10 : 8));
-                  f.addView(badge, bp);
 
                   if (playBtn) {
                       TextView play = text("▶", 9, Color.WHITE, false);
@@ -620,19 +630,28 @@ jobs:
 
                   LinearLayout middle = box(true);
 
+                  Drawable onlineArt = drawableByName("online_tv");
+                  Drawable moviesArt = drawableByName("movies");
+                  Drawable seriesArt = drawableByName("series");
+                  Drawable animArt = drawableByName("sano");
+                  Drawable arabicArt = drawableByName("arabic");
+                  Drawable kurdishArt = drawableByName("kurdish");
+                  Drawable sportArt = drawableByName("sport");
+                  Drawable kidsArt = drawableByName("kids");
+
                   LinearLayout row1 = box(false);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, null);
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f, 4);
-                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, null), 1f, 4);
-                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, null), 1f, 4);
-                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, sanoDrawable()), 1f, 4);
+                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, moviesArt != null), 1f, 4);
+                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, seriesArt != null), 1f, 4);
+                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false);
-                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, null), 1f, 4);
-                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, null), 1f, 4);
-                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, null), 1f, 4);
-                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, null), 1f, 4);
+                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, arabicArt == null, arabicArt, arabicArt != null), 1f, 4);
+                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, kurdishArt == null, kurdishArt, kurdishArt != null), 1f, 4);
+                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, sportArt == null, sportArt, sportArt != null), 1f, 4);
+                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, kidsArt == null, kidsArt, kidsArt != null), 1f, 4);
                   add(middle, row2, 1.25f, 2);
 
                   LinearLayout row3 = box(false);
