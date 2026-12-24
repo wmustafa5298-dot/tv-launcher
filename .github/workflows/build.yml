@@ -28,6 +28,7 @@ jobs:
             fi
           }
 
+          copy_asset "online_tv"
           copy_asset "sano"
           copy_asset "movies"
           copy_asset "series"
@@ -42,7 +43,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 22; versionName '22.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 23; versionName '23.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -68,7 +69,7 @@ jobs:
                 <intent-filter>
                   <action android:name="android.intent.action.MAIN"/>
                   <category android:name="android.intent.category.HOME"/>
-                  <category android:name="android:intent.category.DEFAULT"/>
+                  <category android:name="android.intent.category.DEFAULT"/>
                 </intent-filter>
               </activity>
             </application>
@@ -522,12 +523,13 @@ jobs:
 
                   LinearLayout middle = box(true, true);
 
+                  Drawable onlineArt = drawableByName("online_tv");
                   Drawable moviesArt = drawableByName("movies");
                   Drawable seriesArt = drawableByName("series");
                   Drawable animArt = drawableByName("sano");
 
                   LinearLayout row1 = box(false, true);
-                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, null, false);
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f, 4);
                   add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, moviesArt != null), 1f, 4);
                   add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, seriesArt != null), 1f, 4);
