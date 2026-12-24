@@ -1233,7 +1233,7 @@ jobs:
               }
 
               @Override public boolean dispatchKeyEvent(KeyEvent event) {
-                  if (appsOpen && event.getAction() == KeyEvent.ACTION_DOWN) {
+                  if (appsOpen && event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                       int k = event.getKeyCode();
                       if (k == KeyEvent.KEYCODE_BACK) {
                           closeAppsLayer();
