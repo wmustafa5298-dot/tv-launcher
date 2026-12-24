@@ -174,4 +174,735 @@ jobs:
                   sweep.animate().cancel();
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(-dp(90));
-                  sweep.setAlpha(0.35
+                  sweep.setAlpha(0.35f);
+                  sweep.animate()
+                      .translationX(dp(180))
+                      .alpha(0f)
+                      .setDuration(420)
+                      .setInterpolator(new DecelerateInterpolator())
+                      .withEndAction(() -> sweep.setVisibility(View.INVISIBLE))
+                      .start();
+              }
+
+              void animateFocus(View v, boolean focus, float scaleTo, View art, View glow, View border, View sweep) {
+                  v.animate().cancel();
+                  v.setTranslationZ(0f);
+                  v.animate()
+                      .scaleX(focus ? scaleTo : 1f)
+                      .scaleY(focus ? scaleTo : 1f)
+                      .setDuration(focus ? 180 : 140)
+                      .setInterpolator(new DecelerateInterpolator())
+                      .start();
+
+                  if (art != null) {
+                      art.animate().cancel();
+                      art.setTranslationX(0f);
+                      art.setTranslationY(0f);
+                  }
+
+                  if (focus) {
+                      if (border != null) { border.setVisibility(View.VISIBLE); border.setAlpha(1f); }
+                      if (glow != null) { glow.setVisibility(View.VISIBLE); startPulse(glow, border); }
+                      playSweep(sweep);
+                  } else {
+                      if (border != null) border.setVisibility(View.INVISIBLE);
+                      if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
+                  }
+              }
+
+              Drawable drawableByName(String name) {
+                  int resId = getResources().getIdentifier(name, "drawable", getPackageName());
+                  if (resId != 0) {
+                      Drawable d = getDrawable(resId);
+                      if (d != null) return d;
+                  }
+                  return null;
+              }
+
+              Drawable posterDrawable(final int mode, final int c1, final int c2) {
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          Rect r = getBounds();
+                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          p.setShader(new LinearGradient(0, 0, r.width(), r.height(), c1, c2, Shader.TileMode.CLAMP));
+                          canvas.drawRect(r, p);
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                  };
+              }
+
+              Drawable flagDrawable(final int code) {
+                  return new Drawable() {
+                      @Override public void draw(Canvas canvas) {
+                          Rect r = getBounds();
+                          float cx = r.exactCenterX();
+                          float cy = r.exactCenterY();
+                          float rad = Math.min(r.width(), r.height()) * 0.5f;
+
+                          int save = canvas.save();
+                          Path clip = new Path();
+                          clip.addCircle(cx, cy, rad, Path.Direction.CW);
+                          canvas.clipPath(clip);
+
+                          Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                          float left = cx - rad, top = cy - rad, right = cx + rad, bottom = cy + rad;
+
+                          if (code == 0) {
+                              p.setColor(0xFFE30A17); canvas.drawRect(left, top, right, bottom, p);
+                              p.setColor(Color.WHITE); canvas.drawCircle(cx - rad * 0.14f, cy, rad * 0.42f, p);
+                              p.setColor(0xFFE30A17); canvas.drawCircle(cx - rad * 0.03f, cy, rad * 0.33f, p);
+                              p.setColor(Color.WHITE); canvas.drawCircle(cx + rad * 0.36f, cy, rad * 0.12f, p);
+                          } else if (code == 1) {
+                              p.setColor(0xFF239F40); canvas.drawRect(left, top, right, top + rad * 0.67f, p);
+                              p.setColor(Color.WHITE); canvas.drawRect(left, top + rad * 0.67f, right, bottom - rad * 0.67f, p);
+                              p.setColor(0xFFDA0000); canvas.drawRect(left, bottom - rad * 0.67f, right, bottom, p);
+                              canvas.drawCircle(cx, cy, rad * 0.17f, p);
+                          } else if (code == 2) {
+                              p.setColor(0xFF007A5E); canvas.drawRect(left, top, left + rad * 0.67f, bottom, p);
+                              p.setColor(0xFFCE1126); canvas.drawRect(left + rad * 0.67f, top, right - rad * 0.67f, bottom, p);
+                              p.setColor(0xFFFCD116); canvas.drawRect(right - rad * 0.67f, top, right, bottom, p);
+                              canvas.drawCircle(cx, cy, rad * 0.2f, p);
+                          } else if (code == 3) {
+                              p.setColor(0xFFFF9933); canvas.drawRect(left, top, right, top + rad * 0.67f, p);
+                              p.setColor(Color.WHITE); canvas.drawRect(left, top + rad * 0.67f, right, bottom - rad * 0.67f, p);
+                              p.setColor(0xFF138808); canvas.drawRect(left, bottom - rad * 0.67f, right, bottom, p);
+                              p.setColor(0xFF000080); p.setStyle(Paint.Style.STROKE);
+                              p.setStrokeWidth(Math.max(2f, rad * 0.08f));
+                              canvas.drawCircle(cx, cy, rad * 0.22f, p);
+                              p.setStyle(Paint.Style.FILL);
+                          } else if (code == 4) {
+                              p.setColor(0xFF01411C); canvas.drawRect(left, top, right, bottom, p);
+                              p.setColor(Color.WHITE); canvas.drawRect(left, top, left + rad * 0.52f, bottom, p);
+                              canvas.drawCircle(cx + rad * 0.22f, cy, rad * 0.36f, p);
+                              p.setColor(0xFF01411C); canvas.drawCircle(cx + rad * 0.31f, cy - rad * 0.06f, rad * 0.29f, p);
+                              p.setColor(Color.WHITE); canvas.drawCircle(cx + rad * 0.44f, cy - rad * 0.14f, rad * 0.1f, p);
+                          } else if (code == 5) {
+                              p.setColor(0xFF000000); canvas.drawRect(left, top, left + rad * 0.67f, bottom, p);
+                              p.setColor(0xFFD32011); canvas.drawRect(left + rad * 0.67f, top, right - rad * 0.67f, bottom, p);
+                              p.setColor(0xFF007A36); canvas.drawRect(right - rad * 0.67f, top, right, bottom, p);
+                              p.setColor(Color.WHITE); p.setStyle(Paint.Style.STROKE);
+                              p.setStrokeWidth(Math.max(2f, rad * 0.07f));
+                              canvas.drawCircle(cx, cy, rad * 0.22f, p);
+                              p.setStyle(Paint.Style.FILL);
+                          } else if (code == 6) {
+                              p.setColor(0xFF0038A8); canvas.drawRect(left, top, right, cy, p);
+                              p.setColor(0xFFCE1126); canvas.drawRect(left, cy, right, bottom, p);
+                              Path tri = new Path();
+                              tri.moveTo(left, top); tri.lineTo(left, bottom); tri.lineTo(cx + rad * 0.15f, cy); tri.close();
+                              p.setColor(Color.WHITE); canvas.drawPath(tri, p);
+                              p.setColor(0xFFFCD116); canvas.drawCircle(left + rad * 0.42f, cy, rad * 0.16f, p);
+                          } else {
+                              p.setColor(0xFF006A4E); canvas.drawRect(left, top, right, bottom, p);
+                              p.setColor(0xFFF42A41); canvas.drawCircle(cx - rad * 0.08f, cy, rad * 0.44f, p);
+                          }
+
+                          canvas.restoreToCount(save);
+                      }
+                      @Override public void setAlpha(int alpha) {}
+                      @Override public void setColorFilter(ColorFilter colorFilter) {}
+                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+                  };
+              }
+
+              FrameLayout card(String label, final String key, int mode, int c1, int c2, boolean whiteBadge, boolean playBtn, Drawable customArt, boolean hideBadge) {
+                  FrameLayout f = new FrameLayout(this);
+                  f.setClipChildren(true);
+                  f.setClipToPadding(true);
+                  f.setOutlineProvider(new ViewOutlineProvider() {
+                      @Override public void getOutline(View view, Outline outline) {
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                      }
+                  });
+                  f.setClipToOutline(true);
+                  f.setFocusable(true);
+
+                  final ImageView art = new ImageView(this);
+                  art.setScaleType(customArt != null ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_XY);
+                  art.setImageDrawable(customArt != null ? customArt : posterDrawable(mode, c1, c2));
+                  f.addView(art, new FrameLayout.LayoutParams(-1, -1));
+
+                  final View glow = new View(this);
+                  glow.setBackgroundColor(0x1CFFFFFF);
+                  glow.setVisibility(View.INVISIBLE);
+                  f.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+
+                  final View sweep = new View(this);
+                  sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF }));
+                  sweep.setVisibility(View.INVISIBLE);
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
+
+                  final View focusBorder = new View(this);
+                  focusBorder.setBackground(borderShape(4, true));
+                  focusBorder.setVisibility(View.INVISIBLE);
+                  f.addView(focusBorder, new FrameLayout.LayoutParams(-1, -1));
+
+                  if (!hideBadge) {
+                      TextView badge = text(label, whiteBadge ? 12 : 11, whiteBadge ? 0xFF141414 : 0xFFEDEDED, true);
+                      badge.setGravity(Gravity.CENTER);
+                      if (whiteBadge) {
+                          GradientDrawable bg = new GradientDrawable();
+                          bg.setColor(Color.WHITE);
+                          bg.setCornerRadius(dp(2));
+                          badge.setBackground(bg);
+                          badge.setPadding(dp(10), dp(3), dp(10), dp(3));
+                      } else if (customArt != null) {
+                          GradientDrawable bg = new GradientDrawable();
+                          bg.setColor(0xCC0D111A);
+                          bg.setCornerRadius(dp(2));
+                          badge.setBackground(bg);
+                          badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                      }
+                      FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
+                      bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
+                      bp.setMargins(dp(whiteBadge ? 8 : 0), 0, 0, dp(whiteBadge ? 10 : 8));
+                      f.addView(badge, bp);
+                  }
+
+                  if (playBtn) {
+                      TextView play = text("▶", 9, Color.WHITE, false);
+                      play.setGravity(Gravity.CENTER);
+                      GradientDrawable ring = new GradientDrawable();
+                      ring.setShape(GradientDrawable.OVAL);
+                      ring.setColor(0x66000000);
+                      ring.setStroke(dp(1), Color.WHITE);
+                      play.setBackground(ring);
+                      FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(dp(22), dp(22));
+                      pp.gravity = Gravity.BOTTOM | Gravity.END;
+                      pp.setMargins(0, 0, dp(7), dp(8));
+                      f.addView(play, pp);
+                  }
+
+                  f.setOnFocusChangeListener((v, focus) -> animateFocus(v, focus, 1.025f, art, glow, focusBorder, sweep));
+                  f.setOnClickListener(v -> show(key));
+                  return f;
+              }
+
+              LinearLayout sideItem(String label, String icon, int color, Runnable run) {
+                  LinearLayout row = box(false, false);
+                  row.setGravity(Gravity.CENTER_VERTICAL);
+                  row.setPadding(dp(6), dp(4), dp(6), dp(4));
+                  row.setFocusable(true);
+
+                  TextView ic = text(icon, 13, Color.WHITE, true);
+                  ic.setGravity(Gravity.CENTER);
+                  GradientDrawable circle = new GradientDrawable();
+                  circle.setShape(GradientDrawable.OVAL);
+                  circle.setColor(color);
+                  ic.setBackground(circle);
+                  row.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
+
+                  TextView t = text(label, 12, 0xFFEAEAEA, false);
+                  t.setPadding(dp(9), 0, 0, 0);
+                  row.addView(t);
+
+                  row.setOnFocusChangeListener((v, f) -> {
+                      v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 22, true) : null);
+                      animateFocus(v, f, 1.04f, ic, null, null, null);
+                  });
+                  row.setOnClickListener(v -> run.run());
+                  return row;
+              }
+
+              FrameLayout flagCircle(final String name, final int code, final TextView countryLabel) {
+                  FrameLayout f = new FrameLayout(this);
+                  f.setFocusable(true);
+                  f.setPadding(dp(2), dp(2), dp(2), dp(2));
+
+                  final View glow = new View(this);
+                  GradientDrawable gl = new GradientDrawable();
+                  gl.setShape(GradientDrawable.OVAL);
+                  gl.setColor(0x33FFFFFF);
+                  glow.setBackground(gl);
+                  glow.setVisibility(View.INVISIBLE);
+                  FrameLayout.LayoutParams glp = new FrameLayout.LayoutParams(dp(50), dp(50));
+                  glp.gravity = Gravity.CENTER;
+                  f.addView(glow, glp);
+
+                  ImageView img = new ImageView(this);
+                  img.setImageDrawable(flagDrawable(code));
+                  FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(dp(44), dp(44));
+                  cp.gravity = Gravity.CENTER;
+                  f.addView(img, cp);
+
+                  final View ring = new View(this);
+                  final GradientDrawable rg = new GradientDrawable();
+                  rg.setShape(GradientDrawable.OVAL);
+                  rg.setStroke(dp(2), 0xAAFFFFFF);
+                  ring.setBackground(rg);
+                  FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(dp(44), dp(44));
+                  rlp.gravity = Gravity.CENTER;
+                  f.addView(ring, rlp);
+
+                  f.setOnFocusChangeListener((v, focus) -> {
+                      rg.setStroke(dp(focus ? 3 : 2), focus ? Color.WHITE : 0xAAFFFFFF);
+                      if (focus && countryLabel != null) {
+                          countryLabel.setText(name);
+                          countryLabel.animate().alpha(0.3f).setDuration(80)
+                              .withEndAction(() -> countryLabel.animate().alpha(1f).setDuration(160).start()).start();
+                      }
+                      animateFocus(v, focus, 1.08f, img, glow, ring, null);
+                  });
+                  f.setOnClickListener(v -> show(name));
+                  return f;
+              }
+
+              View bottomTile(String label, int a, int b, int textColor, boolean html, Runnable run) {
+                  FrameLayout boxTile = new FrameLayout(this);
+                  boxTile.setFocusable(true);
+                  boxTile.setClipChildren(true);
+                  boxTile.setOutlineProvider(new ViewOutlineProvider() {
+                      @Override public void getOutline(View view, Outline outline) {
+                          outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(4));
+                      }
+                  });
+                  boxTile.setClipToOutline(true);
+                  boxTile.setBackground(solidShape(a, b, 4, false));
+
+                  final View glow = new View(this);
+                  glow.setBackgroundColor(0x1CFFFFFF);
+                  glow.setVisibility(View.INVISIBLE);
+                  boxTile.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+
+                  final View sweep = new View(this);
+                  sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
+                  sweep.setVisibility(View.INVISIBLE);
+                  boxTile.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
+
+                  final View border = new View(this);
+                  border.setBackground(borderShape(4, true));
+                  border.setVisibility(View.INVISIBLE);
+                  boxTile.addView(border, new FrameLayout.LayoutParams(-1, -1));
+
+                  TextView t = text(label, html ? 15 : 16, textColor, true);
+                  if (html) t.setText(Html.fromHtml("YouTube <font color='#FFFFFF'><b>TV</b></font>"));
+                  t.setGravity(Gravity.CENTER);
+                  boxTile.addView(t, new FrameLayout.LayoutParams(-1, -1));
+
+                  boxTile.setOnFocusChangeListener((v, f) -> animateFocus(v, f, 1.03f, t, glow, border, sweep));
+                  boxTile.setOnClickListener(v -> run.run());
+                  return boxTile;
+              }
+
+              @Override protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  prefs = getSharedPreferences("tv", 0);
+
+                  FrameLayout outer = new FrameLayout(this);
+                  outer.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                      new int[] { 0xFF3E1038, 0xFF0A1038, 0xFF05081E }));
+
+                  LinearLayout root = box(false, false);
+                  FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-1, -1);
+                  rp.gravity = Gravity.CENTER;
+                  root.setPadding(dp(26), dp(48), dp(26), dp(48));
+                  outer.addView(root, rp);
+
+                  LinearLayout side = box(true, false);
+                  side.setGravity(Gravity.CENTER_VERTICAL);
+                  View[] sides = new View[] {
+                      sideItem("Installation", "⚙", 0xFF4CAF50, () -> store()),
+                      sideItem("Channel", "📺", 0xFFD81B60, () -> show("البث المباشر")),
+                      sideItem("Settings", "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
+                      sideItem("USB", "⏏", 0xFF1E88E5, () -> show("USB والملفات")),
+                      sideItem("Network", "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
+                  };
+                  for (View v : sides) {
+                      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                      p.setMargins(0, dp(6), dp(8), dp(6));
+                      side.addView(v, p);
+                  }
+                  root.addView(side, new LinearLayout.LayoutParams(dp(145), -1));
+
+                  LinearLayout middle = box(true, true);
+
+                  Drawable moviesArt = drawableByName("movies");
+                  Drawable seriesArt = drawableByName("series");
+                  Drawable animArt = drawableByName("sano");
+
+                  LinearLayout row1 = box(false, true);
+                  FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, null, false);
+                  add(row1, onlineTv, 2.35f, 4);
+                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, moviesArt != null), 1f, 4);
+                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, seriesArt != null), 1f, 4);
+                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f, 4);
+                  add(middle, row1, 2.15f, 2);
+
+                  LinearLayout row2 = box(false, true);
+                  add(row2, card("ARABIC", "عربي", 5, 0xFFC98A2B, 0xFF3E2208, true, true, null, false), 1f, 4);
+                  add(row2, card("KURDISH", "كردي", 6, 0xFF2A7FA8, 0xFF081A2E, true, true, null, false), 1f, 4);
+                  add(row2, card("SPORT", "رياضة", 7, 0xFF424222, 0xFF101008, true, true, null, false), 1f, 4);
+                  add(row2, card("KIDS", "أطفال", 8, 0xFF2A8AE0, 0xFF0A245E, true, true, null, false), 1f, 4);
+                  add(middle, row2, 1.25f, 2);
+
+                  LinearLayout row3 = box(false, true);
+                  add(row3, bottomTile("Instagram", 0xFFD81B60, 0xFF8E24AA, Color.WHITE, false, () -> launchApp("instagram", "https://www.instagram.com")), 1f, 4);
+                  add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
+                  add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> store()), 1f, 4);
+                  add(row3, bottomTile("Netflix", 0xFFB71C1C, 0xFF2B0606, Color.WHITE, false, () -> launchApp("netflix", "https://www.netflix.com")), 1f, 4);
+                  add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
+                  add(middle, row3, 0.9f, 2);
+                  root.addView(middle, new LinearLayout.LayoutParams(0, -1, 1));
+
+                  LinearLayout right = box(true, false);
+                  right.setPadding(dp(10), dp(4), 0, 0);
+
+                  TextClock clock = new TextClock(this);
+                  clock.setTextColor(Color.WHITE);
+                  clock.setTextSize(20);
+                  clock.setTypeface(Typeface.DEFAULT_BOLD);
+                  clock.setGravity(Gravity.CENTER);
+                  right.addView(clock);
+
+                  TextClock date = new TextClock(this);
+                  date.setFormat12Hour("dd / MMM / yyyy");
+                  date.setFormat24Hour("dd / MMM / yyyy");
+                  date.setTextColor(0xFFCCCCCC);
+                  date.setTextSize(11);
+                  date.setGravity(Gravity.CENTER);
+                  date.setPadding(0, dp(2), 0, dp(6));
+                  right.addView(date);
+
+                  TextView sub = text("Turkish", 11, 0xFFB0B0B0, false);
+                  sub.setGravity(Gravity.CENTER);
+                  sub.setPadding(0, 0, 0, dp(4));
+                  right.addView(sub);
+
+                  String[] names = { "تركي", "إيراني", "أفريقي", "هندي", "باكستاني", "أفغاني", "فلبيني", "بنغالي" };
+                  for (int i = 0; i < 8; i += 2) {
+                      LinearLayout pair = box(false, false);
+                      for (int j = i; j < i + 2; j++) {
+                          add(pair, flagCircle(names[j], j, sub), 1f, 3);
+                      }
+                      add(right, pair, 1f, 2);
+                  }
+                  root.addView(right, new LinearLayout.LayoutParams(dp(132), -1));
+
+                  setContentView(outer);
+
+                  side.setAlpha(0f); side.setTranslationX(-dp(30));
+                  middle.setAlpha(0f); middle.setScaleX(0.95f); middle.setScaleY(0.95f);
+                  right.setAlpha(0f); right.setTranslationX(dp(30));
+
+                  side.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(40).start();
+                  middle.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(380).setStartDelay(110).setInterpolator(new DecelerateInterpolator()).start();
+                  right.animate().alpha(1f).translationX(0).setDuration(320).setStartDelay(180).start();
+
+                  onlineTv.requestFocus();
+              }
+
+              @Override protected void onDestroy() {
+                  if (activePulse != null) activePulse.cancel();
+                  super.onDestroy();
+              }
+
+              @Override protected void onResume() { super.onResume(); load(); }
+              @Override public void onBackPressed() { }
+
+              void open(Intent i) {
+                  try { startActivity(i); }
+                  catch (Exception e) { Toast.makeText(this, "تعذر الفتح", Toast.LENGTH_SHORT).show(); }
+              }
+
+              void launchApp(String keyword, String fallbackUrl) {
+                  for (App a : apps) {
+                      if ((a.pkg != null && a.pkg.toLowerCase(Locale.ROOT).contains(keyword))
+                          || (a.name != null && a.name.toLowerCase(Locale.ROOT).contains(keyword))) {
+                          open(a.intent);
+                          return;
+                      }
+                  }
+                  open(new Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)));
+              }
+
+              void store() { open(new Intent(Intent.ACTION_VIEW, Uri.parse("market://search?q=tv"))); }
+
+              void youtube() {
+                  for (App a : apps) if (a.pkg.contains("youtube")) { open(a.intent); return; }
+                  open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")));
+              }
+
+              Set<String> saved(String cat) { return new HashSet<>(prefs.getStringSet("cat_" + cat, new HashSet<String>())); }
+              void save(String cat, Set<String> s) { prefs.edit().putStringSet("cat_" + cat, s).apply(); }
+              void close() { if (window != null) window.dismiss(); }
+
+              void show(final String cat) {
+                  close();
+                  final List<App> list = new ArrayList<>();
+                  Set<String> s = cat == null ? null : saved(cat);
+                  for (App a : apps) if (s == null || s.contains(a.pkg)) list.add(a);
+
+                  final int cols = 5;
+                  final int rows = 3;
+                  final int pageSize = cols * rows;
+                  final int totalPages = Math.max(1, (int) Math.ceil(list.size() / (double) pageSize));
+                  final int[] page = { 0 };
+
+                  FrameLayout rootOverlay = new FrameLayout(this);
+                  rootOverlay.setBackgroundColor(Color.TRANSPARENT);
+                  rootOverlay.setPadding(dp(28), dp(28), dp(28), dp(28));
+
+                  LinearLayout shell = box(true, true);
+                  shell.setPadding(dp(20), dp(14), dp(20), dp(16));
+                  shell.setBackground(glassPanel(22, 0x66FFFFFF, 1));
+                  FrameLayout.LayoutParams shellLp = new FrameLayout.LayoutParams(
+                      ViewGroup.LayoutParams.MATCH_PARENT,
+                      ViewGroup.LayoutParams.WRAP_CONTENT,
+                      Gravity.CENTER
+                  );
+                  rootOverlay.addView(shell, shellLp);
+
+                  LinearLayout header = box(false, false);
+                  header.setGravity(Gravity.CENTER_VERTICAL);
+                  header.setPadding(dp(6), 0, dp(6), dp(10));
+
+                  TextView title = text(cat == null ? "OTHER" : cat, 16, Color.WHITE, true);
+                  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  final TextView pageInfo = text("1 / " + totalPages + "  •  " + list.size(), 12, 0xFFE8EEF8, false);
+                  pageInfo.setPadding(dp(12), dp(4), dp(12), dp(4));
+                  pageInfo.setBackground(glassTile(false));
+                  header.addView(pageInfo);
+
+                  Button prevBtn = new Button(this);
+                  prevBtn.setText("◀");
+                  prevBtn.setTextColor(Color.WHITE);
+                  prevBtn.setBackground(glassTile(false));
+                  prevBtn.setFocusable(true);
+                  LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  prevLp.leftMargin = dp(8);
+                  header.addView(prevBtn, prevLp);
+
+                  Button nextBtn = new Button(this);
+                  nextBtn.setText("▶");
+                  nextBtn.setTextColor(Color.WHITE);
+                  nextBtn.setBackground(glassTile(false));
+                  nextBtn.setFocusable(true);
+                  LinearLayout.LayoutParams nextLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  nextLp.leftMargin = dp(6);
+                  header.addView(nextBtn, nextLp);
+
+                  if (cat != null) {
+                      Button addBtn = new Button(this);
+                      addBtn.setText("+");
+                      addBtn.setTextColor(Color.WHITE);
+                      addBtn.setBackground(glassTile(false));
+                      addBtn.setFocusable(true);
+                      addBtn.setOnClickListener(v -> choose(cat));
+                      LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                      addLp.leftMargin = dp(6);
+                      header.addView(addBtn, addLp);
+                  }
+
+                  Button closeBtn = new Button(this);
+                  closeBtn.setText("✕");
+                  closeBtn.setTextColor(Color.WHITE);
+                  closeBtn.setBackground(glassTile(false));
+                  closeBtn.setFocusable(true);
+                  closeBtn.setOnClickListener(v -> close());
+                  LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(dp(46), dp(36));
+                  closeLp.leftMargin = dp(6);
+                  header.addView(closeBtn, closeLp);
+
+                  shell.addView(header, new LinearLayout.LayoutParams(-1, -2));
+
+                  final LinearLayout gridBox = box(true, true);
+                  shell.addView(gridBox, new LinearLayout.LayoutParams(-1, -2));
+
+                  final View[] firstCellRef = new View[1];
+                  final Runnable[] goPage = new Runnable[1];
+                  final Runnable[] renderPage = new Runnable[1];
+
+                  renderPage[0] = () -> {
+                      gridBox.removeAllViews();
+                      firstCellRef[0] = null;
+                      int start = page[0] * pageSize;
+                      pageInfo.setText((page[0] + 1) + " / " + totalPages + "  •  " + list.size());
+
+                      prevBtn.setAlpha(page[0] > 0 ? 1f : 0.4f);
+                      nextBtn.setAlpha(page[0] < totalPages - 1 ? 1f : 0.4f);
+
+                      View[][] cells = new View[rows][cols];
+                      for (int r = 0; r < rows; r++) {
+                          LinearLayout row = box(false, true);
+                          for (int c = 0; c < cols; c++) {
+                              int idx = start + r * cols + c;
+                              if (idx < list.size()) {
+                                  final App a = list.get(idx);
+                                  LinearLayout cell = box(true, true);
+                                  cell.setGravity(Gravity.CENTER);
+                                  cell.setFocusable(true);
+                                  cell.setClickable(true);
+                                  cell.setPadding(dp(8), dp(10), dp(8), dp(10));
+                                  cell.setBackground(glassTile(false));
+
+                                  ImageView img = new ImageView(MainActivity.this);
+                                  img.setImageDrawable(a.icon);
+                                  img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                                  cell.addView(img, new LinearLayout.LayoutParams(dp(54), dp(54)));
+
+                                  TextView lbl = text(a.name, 12, Color.WHITE, true);
+                                  lbl.setGravity(Gravity.CENTER);
+                                  lbl.setSingleLine();
+                                  lbl.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                                  lbl.setPadding(0, dp(6), 0, 0);
+                                  cell.addView(lbl, new LinearLayout.LayoutParams(-1, -2));
+
+                                  cell.setOnFocusChangeListener((v, hasFocus) -> {
+                                      v.setBackground(glassTile(hasFocus));
+                                      animateFocus(v, hasFocus, 1.03f, img, null, null, null);
+                                  });
+                                  cell.setOnClickListener(v -> {
+                                      close();
+                                      open(a.intent);
+                                  });
+                                  cell.setOnLongClickListener(v -> {
+                                      String[] items = cat == null ? new String[] { "حذف التطبيق" } : new String[] { "حذف التطبيق", "إزالة من التصنيف" };
+                                      new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                                          .setTitle(a.name)
+                                          .setItems(items, (d, n) -> {
+                                              if (n == 0) open(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + a.pkg)));
+                                              else { Set<String> set = saved(cat); set.remove(a.pkg); save(cat, set); show(cat); }
+                                          }).show();
+                                      return true;
+                                  });
+
+                                  cells[r][c] = cell;
+                                  if (firstCellRef[0] == null) firstCellRef[0] = cell;
+                                  add(row, cell, 1f, 6);
+                              } else {
+                                  View spacer = new View(MainActivity.this);
+                                  add(row, spacer, 1f, 6);
+                              }
+                          }
+                          LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, dp(112));
+                          rowLp.topMargin = dp(4);
+                          rowLp.bottomMargin = dp(4);
+                          gridBox.addView(row, rowLp);
+                      }
+
+                      for (int r = 0; r < rows; r++) {
+                          for (int c = 0; c < cols; c++) {
+                              View cur = cells[r][c];
+                              if (cur != null) cur.setId(View.generateViewId());
+                          }
+                      }
+                      for (int r = 0; r < rows; r++) {
+                          for (int c = 0; c < cols; c++) {
+                              View cur = cells[r][c];
+                              if (cur == null) continue;
+                              if (c > 0 && cells[r][c - 1] != null) cur.setNextFocusLeftId(cells[r][c - 1].getId());
+                              else cur.setNextFocusLeftId(prevBtn.getId());
+
+                              if (c < cols - 1 && cells[r][c + 1] != null) cur.setNextFocusRightId(cells[r][c + 1].getId());
+                              else cur.setNextFocusRightId(nextBtn.getId());
+
+                              if (r > 0 && cells[r - 1][c] != null) cur.setNextFocusUpId(cells[r - 1][c].getId());
+                              else cur.setNextFocusUpId(nextBtn.getId());
+
+                              if (r < rows - 1 && cells[r + 1][c] != null) cur.setNextFocusDownId(cells[r + 1][c].getId());
+                              else cur.setNextFocusDownId(nextBtn.getId());
+                          }
+                      }
+                  };
+
+                  prevBtn.setId(View.generateViewId());
+                  nextBtn.setId(View.generateViewId());
+
+                  goPage[0] = () -> {
+                      renderPage[0].run();
+                      gridBox.post(() -> {
+                          if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
+                      });
+                  };
+
+                  prevBtn.setOnClickListener(v -> {
+                      if (page[0] > 0) { page[0]--; goPage[0].run(); }
+                  });
+                  nextBtn.setOnClickListener(v -> {
+                      if (page[0] < totalPages - 1) { page[0]++; goPage[0].run(); }
+                  });
+
+                  renderPage[0].run();
+
+                  window = new AlertDialog.Builder(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
+                      .setView(rootOverlay)
+                      .setCancelable(true)
+                      .create();
+                  window.setOnKeyListener((dialog, keyCode, event) -> {
+                      if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                      if (keyCode == KeyEvent.KEYCODE_BACK) {
+                          close();
+                          return true;
+                      }
+                      if (keyCode == KeyEvent.KEYCODE_MEDIA_NEXT || keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_CHANNEL_UP) {
+                          if (page[0] < totalPages - 1) { page[0]++; goPage[0].run(); }
+                          return true;
+                      }
+                      if (keyCode == KeyEvent.KEYCODE_MEDIA_PREVIOUS || keyCode == KeyEvent.KEYCODE_PAGE_UP || keyCode == KeyEvent.KEYCODE_CHANNEL_DOWN) {
+                          if (page[0] > 0) { page[0]--; goPage[0].run(); }
+                          return true;
+                      }
+                      return false;
+                  });
+                  window.show();
+                  if (window.getWindow() != null) {
+                      window.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                      window.getWindow().setDimAmount(0f);
+                      window.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                      window.getWindow().setLayout(-1, -1);
+                      View decor = window.getWindow().getDecorView();
+                      decor.setAlpha(0f);
+                      decor.setScaleX(0.96f);
+                      decor.setScaleY(0.96f);
+                      decor.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200)
+                          .setInterpolator(new DecelerateInterpolator()).start();
+                  }
+                  gridBox.post(() -> {
+                      if (firstCellRef[0] != null) firstCellRef[0].requestFocus();
+                  });
+              }
+
+              void choose(final String cat) {
+                  final Set<String> s = saved(cat);
+                  String[] names = new String[apps.size()];
+                  boolean[] on = new boolean[apps.size()];
+                  for (int i = 0; i < apps.size(); i++) {
+                      names[i] = apps.get(i).name;
+                      on[i] = s.contains(apps.get(i).pkg);
+                  }
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle(cat)
+                      .setMultiChoiceItems(names, on, (d, i, checked) -> {
+                          if (checked) s.add(apps.get(i).pkg); else s.remove(apps.get(i).pkg);
+                      })
+                      .setPositiveButton("حفظ", (d, n) -> { save(cat, s); show(cat); }).show();
+              }
+
+              void load() {
+                  PackageManager pm = getPackageManager();
+                  apps.clear();
+                  Set<String> seen = new HashSet<>();
+                  for (String c : new String[] { Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER }) {
+                      Intent q = new Intent(Intent.ACTION_MAIN).addCategory(c);
+                      for (ResolveInfo r : pm.queryIntentActivities(q, 0)) {
+                          String pkg = r.activityInfo.packageName;
+                          if (!seen.add(pkg)) continue;
+                          App a = new App();
+                          a.pkg = pkg;
+                          a.name = r.loadLabel(pm).toString();
+                          a.icon = r.loadIcon(pm);
+                          a.intent = new Intent(q).setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          apps.add(a);
+                      }
+                  }
+              }
+          }
+          EOF
+      - run: gradle :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shashti-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
