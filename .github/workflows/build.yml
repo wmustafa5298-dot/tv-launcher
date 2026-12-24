@@ -48,7 +48,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 29; versionName '29.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 30; versionName '30.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -347,10 +347,10 @@ jobs:
                           badge.setPadding(dp(10), dp(3), dp(10), dp(3));
                       } else if (customArt != null) {
                           GradientDrawable bg = new GradientDrawable();
-                          bg.setColor(0xCC0D111A);
+                          bg.setColor(0xD80A0F1C);
                           bg.setCornerRadius(dp(2));
                           badge.setBackground(bg);
-                          badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                          badge.setPadding(dp(9), dp(3), dp(9), dp(3));
                       }
                       FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
                       bp.gravity = Gravity.BOTTOM | (whiteBadge ? Gravity.START : Gravity.CENTER_HORIZONTAL);
@@ -557,9 +557,9 @@ jobs:
                   LinearLayout row1 = box(false, true);
                   FrameLayout onlineTv = card("ONLINE TV", "البث المباشر", 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
                   add(row1, onlineTv, 2.35f, 4);
-                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, moviesArt != null), 1f, 4);
-                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, seriesArt != null), 1f, 4);
-                  add(row1, card("ANIMATION", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f, 4);
+                  add(row1, card("MOVIES", "أفلام", 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f, 4);
+                  add(row1, card("SERIES", "مسلسلات", 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f, 4);
+                  add(row1, card("Animi", "رسوم متحركة", 4, 0xFF81BFA8, 0xFF28486B, false, false, animArt, false), 1f, 4);
                   add(middle, row1, 2.15f, 2);
 
                   LinearLayout row2 = box(false, true);
