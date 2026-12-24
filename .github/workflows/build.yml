@@ -52,7 +52,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 55; versionName '50.5-FIXED-LAYOUT' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 56; versionName '50.6-CLASSIC-GLASS-MOTION' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -167,7 +167,7 @@ jobs:
 
               static final String[] ANIM_EFFECT_NAMES = {
                   "تكبير + لمعة", "نبض وتوهج", "قفزة خفيفة",
-                  "تدرج RGB حي", "هادئ بدون تكبير"
+                  "تدرج RGB حي", "هادئ بدون تكبير", "موجة زجاجية"
               };
 
               static final String[] POSTER_RADIUS_NAMES = { "حاد (2dp)", "متوازن (4dp)", "ناعم (10dp)", "دائري جداً (16dp)" };
@@ -329,6 +329,7 @@ jobs:
                   int fx = animEffectIdx();
                   if (fx == 4) return 1.005f;
                   if (fx == 1) return 1.035f;
+                  if (fx == 5) return 1.03f;
                   return 1.025f;
               }
 
@@ -692,10 +693,10 @@ jobs:
                       @Override public void doFrame(long frameTimeNanos) {
                           if (isFinishing() || isDestroyed() || activePulseCb != this) return;
                           long elapsed = SystemClock.uptimeMillis() - start;
-                          float phase = (elapsed % 1400L) / 1400f;
+                          float phase = (elapsed % 1300L) / 1300f;
                           float wave = 0.5f - 0.5f * (float) Math.cos(phase * Math.PI * 2.0);
-                          float baseAlpha = (fx == 1) ? 0.14f : 0.06f;
-                          float amp = (fx == 1) ? 0.14f : 0.08f;
+                          float baseAlpha = (fx == 1) ? 0.16f : (fx == 5 ? 0.11f : 0.06f);
+                          float amp = (fx == 1) ? 0.16f : (fx == 5 ? 0.14f : 0.08f);
                           glow.setAlpha(baseAlpha + wave * amp);
                           choreographer.postFrameCallback(this);
                       }
@@ -712,13 +713,14 @@ jobs:
                       return;
                   }
                   stopViewAnim(viewSweepCbs, sweep);
-                  final float fromX = -dp(90);
-                  final float toX = dp(210);
-                  final float peakAlpha = (fx == 1) ? 0.30f : 0.18f;
+                  final float fromX = -dp(95);
+                  final float toX = dp(220);
+                  final float peakAlpha = (fx == 5) ? 0.42f : ((fx == 1) ? 0.30f : 0.20f);
                   sweep.setVisibility(View.VISIBLE);
                   sweep.setTranslationX(fromX);
                   sweep.setAlpha(peakAlpha);
-                  Choreographer.FrameCallback cb = runForcedAnim(360L, true, new AnimStep() {
+                  long dur = (fx == 5) ? 520L : 360L;
+                  Choreographer.FrameCallback cb = runForcedAnim(dur, true, new AnimStep() {
                       @Override public void onProgress(float p) {
                           sweep.setTranslationX(fromX + (toX - fromX) * p);
                           sweep.setAlpha(peakAlpha * (1f - p));
@@ -736,11 +738,15 @@ jobs:
                   final int fx = animEffectIdx();
                   final float startScaleX = v.getScaleX();
                   final float startScaleY = v.getScaleY();
+                  final float startY = v.getTranslationY();
 
                   float targetScale = 1f;
+                  float targetY = 0f;
                   if (focus) {
                       if (fx == 4) targetScale = 1.005f;
-                      else if (fx == 1) targetScale = Math.min(1.035f, scaleTo);
+                      else if (fx == 1) targetScale = Math.min(1.038f, scaleTo);
+                      else if (fx == 2) { targetScale = Math.min(1.025f, scaleTo); targetY = -dp(3); }
+                      else if (fx == 5) { targetScale = Math.min(1.032f, scaleTo); targetY = -dp(1); }
                       else targetScale = Math.min(1.025f, scaleTo);
                   }
 
@@ -760,32 +766,55 @@ jobs:
                       }
                       if (glow != null) {
                           int fc = currentFocusColor();
-                          glow.setBackgroundColor((0x1A << 24) | (fc & 0x00FFFFFF));
+                          glow.setBackgroundColor((0x1E << 24) | (fc & 0x00FFFFFF));
                           glow.setVisibility(View.VISIBLE);
                       }
                       startForcedPulse(glow, border);
                       playForcedSweep(sweep);
                   } else {
+                      stopPulseLoop();
                       if (border != null) border.setVisibility(View.INVISIBLE);
                       if (glow != null) { glow.setVisibility(View.INVISIBLE); glow.setAlpha(0f); }
                   }
 
-                  long dur = focus ? 130L : 100L;
+                  long dur = focus ? (fx == 2 ? 175L : 135L) : 110L;
                   final float finalTargetScale = targetScale;
+                  final float finalTargetY = targetY;
                   Choreographer.FrameCallback cb = runForcedAnim(dur, true, new AnimStep() {
                       @Override public void onProgress(float p) {
                           v.setScaleX(startScaleX + (finalTargetScale - startScaleX) * p);
                           v.setScaleY(startScaleY + (finalTargetScale - startScaleY) * p);
+                          v.setTranslationY(startY + (finalTargetY - startY) * p);
                       }
                   }, null);
                   viewScaleCbs.put(v, cb);
               }
 
               void forceEntrance(final View v, final float fromX, final float fromScale, final long delayMs, final long durationMs) {
-                  v.setAlpha(1f);
-                  v.setTranslationX(0f);
-                  v.setScaleX(1f);
-                  v.setScaleY(1f);
+                  if (animEffectIdx() == 4) {
+                      v.setAlpha(1f);
+                      v.setTranslationX(0f);
+                      v.setTranslationY(0f);
+                      v.setScaleX(1f);
+                      v.setScaleY(1f);
+                      return;
+                  }
+                  v.setAlpha(0f);
+                  v.setTranslationX(fromX);
+                  v.setTranslationY(dp(8));
+                  v.setScaleX(fromScale);
+                  v.setScaleY(fromScale);
+                  v.postDelayed(() -> {
+                      if (isFinishing() || isDestroyed()) return;
+                      runForcedAnim(durationMs, true, p -> {
+                          v.setAlpha(p);
+                          v.setTranslationX(fromX * (1f - p));
+                          v.setTranslationY(dp(8) * (1f - p));
+                          float s = fromScale + (1f - fromScale) * p;
+                          v.setScaleX(s);
+                          v.setScaleY(s);
+                      }, null);
+                  }, delayMs);
               }
 
               File customBgFile() { return new File(getFilesDir(), "custom_bg.jpg"); }
@@ -1085,147 +1114,105 @@ jobs:
                   LinearLayout list = box(true, false);
                   scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
 
-                  View rLang = appleGlassRow(tr("lang"), langCurrent, new Runnable() {
-                      @Override public void run() { openLanguagePicker(); }
-                  });
+                  View rLang = appleGlassRow(tr("lang"), langCurrent, this::openLanguagePicker);
 
                   View[] rows = new View[] {
                       rLang,
-                      appleGlassRow(tr("poster_size"), posterPctCurrent, new Runnable() {
-                          @Override public void run() { openPosterSizeSliderDialog(); }
+                      appleGlassRow(tr("poster_size"), posterPctCurrent, this::openPosterSizeSliderDialog),
+                      appleGlassRow(tr("style"), styleCurrent, () -> {
+                          int cur = Math.max(0, Math.min(3, launcherStyle()));
+                          new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle(tr("style"))
+                              .setSingleChoiceItems(styleNames, cur, (dialog, idx) -> {
+                                  prefs.edit().putInt("launcher_style", idx).putInt("bg_theme", idx == 1 ? 3 : 0).apply();
+                                  dialog.dismiss();
+                                  dlg.dismiss();
+                                  recreate();
+                              }).show();
                       }),
-                      appleGlassRow(tr("style"), styleCurrent, new Runnable() {
-                          @Override public void run() {
-                              int cur = Math.max(0, Math.min(3, launcherStyle()));
-                              new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
-                                  .setTitle(tr("style"))
-                                  .setSingleChoiceItems(styleNames, cur, (dialog, idx) -> {
-                                      prefs.edit().putInt("launcher_style", idx).putInt("bg_theme", idx == 1 ? 3 : 0).apply();
+                      appleGlassRow(tr("focus_color"), focusColorCurrent, this::openFocusColorSettings),
+                      appleGlassRow(tr("anim"), animEffectCurrent, this::openAnimEffectSettings),
+                      appleGlassRow(tr("poster_radius"), posterRadiusCurrent, this::openPosterRadiusSettings),
+                      appleGlassRow(tr("poster_dim"), posterDimCurrent, this::openPosterDimSettings),
+                      appleGlassRow(tr("play_icons"), showPlayIcons() ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("show_play_icons", !showPlayIcons()).apply();
+                          dlg.dismiss();
+                          recreate();
+                      }),
+                      appleGlassRow(tr("card_bind"), "", this::openCardBindPicker),
+                      appleGlassRow(tr("dvb_app"), dvbCurrent, this::openDefaultDvbPicker),
+                      appleGlassRow(tr("bg"), bgCurrent, () -> {
+                          int cur = prefs.getInt("bg_theme", defaultBg);
+                          new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle(tr("bg"))
+                              .setSingleChoiceItems(bgNames, cur, (dialog, idx) -> {
+                                  if (idx == 4 && !customBgFile().exists()) {
                                       dialog.dismiss();
-                                      dlg.dismiss();
-                                      recreate();
-                                  }).show();
+                                      pickImageFromDevice(REQ_PICK_BG);
+                                      return;
+                                  }
+                                  prefs.edit().putInt("bg_theme", idx).apply();
+                                  applyBgTheme();
+                                  dialog.dismiss();
+                                  openLauncherSettings();
+                              }).show();
+                      }),
+                      appleGlassRow(tr("custom_bg"), "", () -> pickImageFromDevice(REQ_PICK_BG)),
+                      appleGlassRow(tr("custom_posters"), "", this::openPosterPicker),
+                      appleGlassRow(tr("ui_scale"), scaleCurrent, () -> {
+                          int cur = prefs.getInt("ui_scale_idx", 2);
+                          new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle(tr("ui_scale"))
+                              .setSingleChoiceItems(scaleNames, cur, (dialog, idx) -> {
+                                  prefs.edit().putInt("ui_scale_idx", idx).apply();
+                                  dialog.dismiss();
+                                  dlg.dismiss();
+                                  recreate();
+                              }).show();
+                      }),
+                      appleGlassRow(tr("badges"), showPosterBadges() ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("show_badges", !showPosterBadges()).apply();
+                          dlg.dismiss();
+                          recreate();
+                      }),
+                      appleGlassRow(tr("shortcuts"), showShortcutsBar() ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("show_shortcuts_bar", !showShortcutsBar()).apply();
+                          dlg.dismiss();
+                          recreate();
+                      }),
+                      appleGlassRow(tr("sidebar"), showSidebar() ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("show_sidebar", !showSidebar()).apply();
+                          dlg.dismiss();
+                          recreate();
+                      }),
+                      appleGlassRow(tr("clock"), isClock24h() ? "24H" : "12H", () -> {
+                          prefs.edit().putBoolean("clock_24h", !isClock24h()).apply();
+                          dlg.dismiss();
+                          recreate();
+                      }),
+                      appleGlassRow(tr("other_manage"), "", () -> choose("OTHER_CUSTOM")),
+                      appleGlassRow(tr("other_clear"), "", () -> {
+                          prefs.edit().remove("cat_OTHER_CUSTOM").apply();
+                          Toast.makeText(MainActivity.this, "OTHER", Toast.LENGTH_SHORT).show();
+                      }),
+                      appleGlassRow(tr("reset"), "", () -> {
+                          File bg = customBgFile();
+                          if (bg.exists()) bg.delete();
+                          for (String k : POSTER_KEYS) {
+                              File pf = posterFile(k);
+                              if (pf.exists()) pf.delete();
                           }
-                      }),
-                      appleGlassRow(tr("focus_color"), focusColorCurrent, new Runnable() {
-                          @Override public void run() { openFocusColorSettings(); }
-                      }),
-                      appleGlassRow(tr("anim"), animEffectCurrent, new Runnable() {
-                          @Override public void run() { openAnimEffectSettings(); }
-                      }),
-                      appleGlassRow(tr("poster_radius"), posterRadiusCurrent, new Runnable() {
-                          @Override public void run() { openPosterRadiusSettings(); }
-                      }),
-                      appleGlassRow(tr("poster_dim"), posterDimCurrent, new Runnable() {
-                          @Override public void run() { openPosterDimSettings(); }
-                      }),
-                      appleGlassRow(tr("play_icons"), showPlayIcons() ? tr("on") : tr("off"), new Runnable() {
-                          @Override public void run() {
-                              prefs.edit().putBoolean("show_play_icons", !showPlayIcons()).apply();
-                              dlg.dismiss();
-                              recreate();
-                          }
-                      }),
-                      appleGlassRow(tr("card_bind"), "", new Runnable() {
-                          @Override public void run() { openCardBindPicker(); }
-                      }),
-                      appleGlassRow(tr("dvb_app"), dvbCurrent, new Runnable() {
-                          @Override public void run() { openDefaultDvbPicker(); }
-                      }),
-                      appleGlassRow(tr("bg"), bgCurrent, new Runnable() {
-                          @Override public void run() {
-                              int cur = prefs.getInt("bg_theme", defaultBg);
-                              new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
-                                  .setTitle(tr("bg"))
-                                  .setSingleChoiceItems(bgNames, cur, (dialog, idx) -> {
-                                      if (idx == 4 && !customBgFile().exists()) {
-                                          dialog.dismiss();
-                                          pickImageFromDevice(REQ_PICK_BG);
-                                          return;
-                                      }
-                                      prefs.edit().putInt("bg_theme", idx).apply();
-                                      applyBgTheme();
-                                      dialog.dismiss();
-                                      openLauncherSettings();
-                                  }).show();
-                          }
-                      }),
-                      appleGlassRow(tr("custom_bg"), "", new Runnable() {
-                          @Override public void run() { pickImageFromDevice(REQ_PICK_BG); }
-                      }),
-                      appleGlassRow(tr("custom_posters"), "", new Runnable() {
-                          @Override public void run() { openPosterPicker(); }
-                      }),
-                      appleGlassRow(tr("ui_scale"), scaleCurrent, new Runnable() {
-                          @Override public void run() {
-                              int cur = prefs.getInt("ui_scale_idx", 2);
-                              new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
-                                  .setTitle(tr("ui_scale"))
-                                  .setSingleChoiceItems(scaleNames, cur, (dialog, idx) -> {
-                                      prefs.edit().putInt("ui_scale_idx", idx).apply();
-                                      dialog.dismiss();
-                                      dlg.dismiss();
-                                      recreate();
-                                  }).show();
-                          }
-                      }),
-                      appleGlassRow(tr("badges"), showPosterBadges() ? tr("on") : tr("off"), new Runnable() {
-                          @Override public void run() {
-                              prefs.edit().putBoolean("show_badges", !showPosterBadges()).apply();
-                              dlg.dismiss();
-                              recreate();
-                          }
-                      }),
-                      appleGlassRow(tr("shortcuts"), showShortcutsBar() ? tr("on") : tr("off"), new Runnable() {
-                          @Override public void run() {
-                              prefs.edit().putBoolean("show_shortcuts_bar", !showShortcutsBar()).apply();
-                              dlg.dismiss();
-                              recreate();
-                          }
-                      }),
-                      appleGlassRow(tr("sidebar"), showSidebar() ? tr("on") : tr("off"), new Runnable() {
-                          @Override public void run() {
-                              prefs.edit().putBoolean("show_sidebar", !showSidebar()).apply();
-                              dlg.dismiss();
-                              recreate();
-                          }
-                      }),
-                      appleGlassRow(tr("clock"), isClock24h() ? "24H" : "12H", new Runnable() {
-                          @Override public void run() {
-                              prefs.edit().putBoolean("clock_24h", !isClock24h()).apply();
-                              dlg.dismiss();
-                              recreate();
-                          }
-                      }),
-                      appleGlassRow(tr("other_manage"), "", new Runnable() {
-                          @Override public void run() { choose("OTHER_CUSTOM"); }
-                      }),
-                      appleGlassRow(tr("other_clear"), "", new Runnable() {
-                          @Override public void run() {
-                              prefs.edit().remove("cat_OTHER_CUSTOM").apply();
-                              Toast.makeText(MainActivity.this, "OTHER", Toast.LENGTH_SHORT).show();
-                          }
-                      }),
-                      appleGlassRow(tr("reset"), "", new Runnable() {
-                          @Override public void run() {
-                              File bg = customBgFile();
-                              if (bg.exists()) bg.delete();
-                              for (String k : POSTER_KEYS) {
-                                  File pf = posterFile(k);
-                                  if (pf.exists()) pf.delete();
-                              }
-                              SharedPreferences.Editor ed = prefs.edit()
-                                  .remove("launcher_style").remove("bg_theme").remove("ui_scale_idx")
-                                  .remove("poster_scale_idx").remove("poster_scale_pct").remove("poster_radius_idx")
-                                  .remove("poster_dim_idx").remove("show_play_icons").remove("show_shortcuts_bar")
-                                  .remove("show_sidebar").remove("clock_24h").remove("default_dvb_pkg")
-                                  .remove("focus_mode").remove("focus_color").remove("anim_effect")
-                                  .remove("show_badges").remove("lang_code").remove("cat_OTHER_CUSTOM");
-                              for (String ck : CARD_KEYS) ed.remove(cardPrefKey(ck));
-                              ed.apply();
-                              dlg.dismiss();
-                              recreate();
-                          }
+                          SharedPreferences.Editor ed = prefs.edit()
+                              .remove("launcher_style").remove("bg_theme").remove("ui_scale_idx")
+                              .remove("poster_scale_idx").remove("poster_scale_pct").remove("poster_radius_idx")
+                              .remove("poster_dim_idx").remove("show_play_icons").remove("show_shortcuts_bar")
+                              .remove("show_sidebar").remove("clock_24h").remove("default_dvb_pkg")
+                              .remove("focus_mode").remove("focus_color").remove("anim_effect")
+                              .remove("show_badges").remove("lang_code").remove("cat_OTHER_CUSTOM");
+                          for (String ck : CARD_KEYS) ed.remove(cardPrefKey(ck));
+                          ed.apply();
+                          dlg.dismiss();
+                          recreate();
                       })
                   };
 
@@ -1237,9 +1224,7 @@ jobs:
 
                   panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-                  View closeBtn = appleGlassRow(tr("close"), "ESC / BACK", new Runnable() {
-                      @Override public void run() { dlg.dismiss(); }
-                  });
+                  View closeBtn = appleGlassRow(tr("close"), "ESC / BACK", dlg::dismiss);
                   LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(-1, -2);
                   closeLp.topMargin = dp(10);
                   panel.addView(closeBtn, closeLp);
@@ -1415,8 +1400,8 @@ jobs:
                   allLp.setMargins(dp(4), dp(3), dp(4), dp(3));
                   appsRow.addView(allAppsCard, allLp);
 
-                  add(appsRow, iconeTile("Market", "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, () -> store()), 1.18f, 3);
-                  add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, () -> youtube()), 1.18f, 3);
+                  add(appsRow, iconeTile("Market", "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, this::store), 1.18f, 3);
+                  add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, this::youtube), 1.18f, 3);
                   add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchChannel("البث المباشر")), 1.18f, 3);
                   page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.62f));
 
@@ -1424,17 +1409,17 @@ jobs:
                   LinearLayout dvbRow = box(false, false);
                   add(dvbRow, iconeTile("الاعدادات", "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1.15f, 3);
                   add(dvbRow, iconeTile("Channel Editor", "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1.15f, 3);
-                  add(dvbRow, iconeTile("مشفر", "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlide()), 1.15f, 3);
+                  add(dvbRow, iconeTile("مشفر", "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, this::launchGlide), 1.15f, 3);
                   add(dvbRow, iconeTile("نقل وتحميل المعلومات", "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
-                  add(dvbRow, iconeTile("تحميل السوفتوير", "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, () -> openLauncherSettings()), 1.15f, 3);
+                  add(dvbRow, iconeTile("تحميل السوفتوير", "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, this::openLauncherSettings), 1.15f, 3);
                   add(dvbRow, iconeTile("إدارة الذاكرة الخارجية", "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
                   page.addView(dvbRow, new LinearLayout.LayoutParams(-1, 0, 1.42f));
 
                   page.addView(text("Android", 14, 0xFFE2E8F0, false));
                   LinearLayout androidRow = box(false, false);
                   add(androidRow, iconeTile("الاعدادات", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1f, 3);
-                  add(androidRow, iconeTile("Launcher", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> openLauncherSettings()), 1f, 3);
-                  add(androidRow, iconeTile("Google Play", "", playStoreLogoDrawable(), 0xFF1F2937, 0xFF111827, false, null, () -> store()), 1f, 3);
+                  add(androidRow, iconeTile("Launcher", "", null, 0xFF1F2937, 0xFF111827, false, null, this::openLauncherSettings), 1f, 3);
+                  add(androidRow, iconeTile("Google Play", "", playStoreLogoDrawable(), 0xFF1F2937, 0xFF111827, false, null, this::store), 1f, 3);
                   add(androidRow, iconeTile("Power Mode", "", null, 0xFF1F2937, 0xFF111827, false, null, () -> open(new Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))), 1f, 3);
                   page.addView(androidRow, new LinearLayout.LayoutParams(-1, 0, 0.34f));
 
@@ -1457,6 +1442,15 @@ jobs:
                   t.setPadding(dp(8), 0, 0, 0);
                   row.addView(t);
 
+                  final View glow = new View(this);
+                  glow.setBackgroundColor(0x1EFFFFFF);
+                  glow.setVisibility(View.INVISIBLE);
+
+                  final View sweep = new View(this);
+                  sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
+                  sweep.setVisibility(View.INVISIBLE);
+
                   final View border = new View(this);
                   border.setBackground(borderShape(6, true));
                   border.setVisibility(View.INVISIBLE);
@@ -1472,12 +1466,11 @@ jobs:
                   });
                   wrap.setClipToOutline(true);
                   wrap.addView(row, new FrameLayout.LayoutParams(-1, -1));
+                  wrap.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+                  wrap.addView(sweep, new FrameLayout.LayoutParams(dp(70), -1));
                   wrap.addView(border, new FrameLayout.LayoutParams(-1, -1));
 
-                  wrap.setOnFocusChangeListener((v, f) -> {
-                      border.setVisibility(f ? View.VISIBLE : View.INVISIBLE);
-                      forceFocusAnim(v, f, 1.025f, ic, null, border, null);
-                  });
+                  wrap.setOnFocusChangeListener((v, f) -> forceFocusAnim(v, f, 1.03f, ic, glow, border, sweep));
                   wrap.setOnClickListener(v -> run.run());
                   return wrap;
               }
@@ -1498,6 +1491,7 @@ jobs:
                       ImageView bgImg = new ImageView(this);
                       bgImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
                       bgImg.setImageDrawable(artDrawable);
+                      bgImg.setAlpha(posterDimAlpha());
                       f.addView(bgImg, new FrameLayout.LayoutParams(-1, -1));
 
                       View scrim = new View(this);
@@ -1507,6 +1501,17 @@ jobs:
                   } else {
                       f.setBackground(solidShape(c1, c2, 6, false));
                   }
+
+                  final View glow = new View(this);
+                  glow.setBackgroundColor(0x1EFFFFFF);
+                  glow.setVisibility(View.INVISIBLE);
+                  f.addView(glow, new FrameLayout.LayoutParams(-1, -1));
+
+                  final View sweep = new View(this);
+                  sweep.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0x00FFFFFF, 0x66FFFFFF, 0x00FFFFFF }));
+                  sweep.setVisibility(View.INVISIBLE);
+                  f.addView(sweep, new FrameLayout.LayoutParams(dp(85), -1));
 
                   final View border = new View(this);
                   border.setBackground(borderShape(6, true));
@@ -1536,10 +1541,7 @@ jobs:
                   inner.addView(t);
                   f.addView(inner, new FrameLayout.LayoutParams(-1, -1));
 
-                  f.setOnFocusChangeListener((v, focus) -> {
-                      border.setVisibility(focus ? View.VISIBLE : View.INVISIBLE);
-                      forceFocusAnim(v, focus, currentFocusScale(), inner, null, border, null);
-                  });
+                  f.setOnFocusChangeListener((v, focus) -> forceFocusAnim(v, focus, currentFocusScale(), inner, glow, border, sweep));
                   f.setOnClickListener(v -> run.run());
                   return f;
               }
@@ -1568,7 +1570,7 @@ jobs:
 
                   col.setOnFocusChangeListener((v, f) -> {
                       v.setBackground(f ? solidShape(0x44FFFFFF, 0x22FFFFFF, 12, true) : null);
-                      forceFocusAnim(v, f, 1.035f, ic, null, null, null);
+                      forceFocusAnim(v, f, 1.04f, ic, null, null, null);
                   });
                   col.setOnClickListener(v -> run.run());
                   return col;
@@ -1610,10 +1612,10 @@ jobs:
 
                   LinearLayout center = box(false, false);
                   LinearLayout leftCol = box(true, false);
-                  View installBtn = classicSideBtn("Installation", classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, () -> store());
+                  View installBtn = classicSideBtn("Installation", classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, this::store);
                   add(leftCol, installBtn, 1f, 5);
                   add(leftCol, classicSideBtn("Channel", classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
-                  add(leftCol, classicSideBtn("DVB Setting", classicSideIcon(2), 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
+                  add(leftCol, classicSideBtn("DVB Setting", classicSideIcon(2), 0xFFF39C12, 0xFFD68910, this::launchGlide), 1f, 5);
                   add(leftCol, classicSideBtn("Other", classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
 
@@ -1627,11 +1629,11 @@ jobs:
                   add(topCards, classicCard("NETFLIX", "", 0xFFD32F2F, 0xFF7F0000, Color.WHITE, false, moviesArt, null,
                       () -> launchApp("netflix", "https://www.netflix.com")), 1.65f, 5);
                   add(topCards, classicCard("", "", 0xFF2C231D, 0xFF130E0C, Color.WHITE, true, seriesArt, null,
-                      () -> youtube()), 1f, 5);
+                      this::youtube), 1f, 5);
                   add(rightArea, topCards, 1.28f, 2);
 
                   LinearLayout botCards = box(false, false);
-                  add(botCards, classicCard("Google Play", "▶", 0xFFF5F7FA, 0xFFD7E0EC, 0xFF1F2937, false, null, playStoreLogoDrawable(), () -> store()), 1f, 5);
+                  add(botCards, classicCard("Google Play", "▶", 0xFFF5F7FA, 0xFFD7E0EC, 0xFF1F2937, false, null, playStoreLogoDrawable(), this::store), 1f, 5);
                   add(botCards, classicCard("Filemanager", "📁", 0xFF13A3E8, 0xFF0A7EC2, Color.WHITE, false, null, null, () -> show("USB والملفات")), 1f, 5);
                   add(botCards, classicCard("KODI", "❖", 0xFF122636, 0xFF0A141E, 0xFF38BDF8, false, null, null,
                       () -> launchApp("kodi", "https://kodi.tv")), 1f, 5);
@@ -1643,14 +1645,18 @@ jobs:
                   LinearLayout dock = box(false, false);
                   dock.setGravity(Gravity.CENTER);
                   dock.setPadding(0, dp(10), 0, 0);
-                  dock.addView(classicDockItem("Home", "⌂", () -> closeAppsLayer()));
+                  dock.addView(classicDockItem("Home", "⌂", this::closeAppsLayer));
                   dock.addView(classicDockItem("Apps", "▦", () -> {
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                       show(null);
                   }));
-                  dock.addView(classicDockItem("Launcher", "🎛", () -> openLauncherSettings()));
+                  dock.addView(classicDockItem("Launcher", "🎛", this::openLauncherSettings));
                   dock.addView(classicDockItem("Settings", "⚙", () -> open(new Intent(Settings.ACTION_SETTINGS))));
                   page.addView(dock, new LinearLayout.LayoutParams(-1, -2));
+
+                  forceEntrance(leftCol, -dp(24), 0.97f, 20L, 260L);
+                  forceEntrance(rightArea, dp(24), 0.97f, 70L, 280L);
+                  forceEntrance(dock, 0f, 0.98f, 110L, 240L);
 
                   installBtn.requestFocus();
               }
@@ -1910,11 +1916,11 @@ jobs:
                   LinearLayout side = box(true, false);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
-                      sideItem("Installation", "⚙", 0xFF4CAF50, () -> store()),
+                      sideItem("Installation", "⚙", 0xFF4CAF50, this::store),
                       sideItem("Channel", "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
                       sideItem("Settings", "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
-                      sideItem("DVB S2", "📡", 0xFF1E88E5, () -> launchGlide()),
-                      sideItem("Launcher", "🎛", 0xFF7E57C2, () -> openLauncherSettings()),
+                      sideItem("DVB S2", "📡", 0xFF1E88E5, this::launchGlide),
+                      sideItem("Launcher", "🎛", 0xFF7E57C2, this::openLauncherSettings),
                       sideItem("Network", "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
                   };
                   for (View v : sides) {
@@ -1957,8 +1963,8 @@ jobs:
 
                   LinearLayout row3 = box(false, false);
                   add(row3, bottomTile("Instagram", 0xFFD81B60, 0xFF8E24AA, Color.WHITE, false, () -> launchApp("instagram", "https://www.instagram.com")), 1f, 4);
-                  add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, () -> youtube()), 1f, 4);
-                  add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, () -> store()), 1f, 4);
+                  add(row3, bottomTile("", 0xFFE62117, 0xFFB31217, Color.WHITE, true, this::youtube), 1f, 4);
+                  add(row3, bottomTile("Google Play", 0xFFF5F5F5, 0xFFE0F7FA, 0xFF1A1A1A, false, this::store), 1f, 4);
                   add(row3, bottomTile("Netflix", 0xFFB71C1C, 0xFF2B0606, Color.WHITE, false, () -> launchApp("netflix", "https://www.netflix.com")), 1f, 4);
                   add(row3, bottomTile("▦  OTHER", 0xFF0F2557, 0xFF0A173B, Color.WHITE, false, () -> show(null)), 1f, 4);
                   add(middle, row3, 0.9f, 4);
@@ -2247,12 +2253,12 @@ jobs:
                   LinearLayout dock = box(false, false);
                   dock.setGravity(Gravity.CENTER);
                   dock.setPadding(0, dp(12), 0, 0);
-                  dock.addView(classicDockItem("Home", "⌂", () -> closeAppsLayer()));
+                  dock.addView(classicDockItem("Home", "⌂", this::closeAppsLayer));
                   dock.addView(classicDockItem("Apps", "▦", () -> {
                       prefs.edit().remove("cat_OTHER_CUSTOM").apply();
                       show(null);
                   }));
-                  dock.addView(classicDockItem("Settings", "⚙", () -> openLauncherSettings()));
+                  dock.addView(classicDockItem("Settings", "⚙", this::openLauncherSettings));
                   pageShell.addView(dock, new LinearLayout.LayoutParams(-1, -2));
 
                   final View[] firstCellRef = new View[1];
