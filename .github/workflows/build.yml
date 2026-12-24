@@ -53,7 +53,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 59; versionName '50.9-WELCOME-INIT-SCREEN' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 61; versionName '50.11-GLIDE-OTHER-MENU' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -487,6 +487,143 @@ jobs:
                   }, 2400L);
               }
 
+              String resolveGlidePackage() {
+                  String pinned = prefs.getString("default_dvb_pkg", "");
+                  if (!TextUtils.isEmpty(pinned)) return pinned;
+                  for (App a : apps) {
+                      if ("com.tosmart.glide".equals(a.pkg)) return a.pkg;
+                  }
+                  for (App a : apps) {
+                      String p = a.pkg == null ? "" : a.pkg.toLowerCase(Locale.ROOT);
+                      String n = a.name == null ? "" : a.name.toLowerCase(Locale.ROOT);
+                      if (p.contains("glide") || n.contains("glide")) return a.pkg;
+                  }
+                  return "com.tosmart.glide";
+              }
+
+              String[] fallbackGlideClassesForKey(String key) {
+                  String custom = prefs.getString("glide_cls_" + key, "").trim();
+                  List<String> list = new ArrayList<>();
+                  if (!TextUtils.isEmpty(custom)) list.add(custom);
+
+                  if ("install".equals(key)) {
+                      list.add("com.tosmart.dvb.common.navigation.FeatureEntryActivity");
+                      list.add("com.tosmart.glide.DvbAlias");
+                  } else if ("channel".equals(key) || "channel_editor".equals(key)) {
+                      list.add("com.tosmart.glide.DvbAlias");
+                      list.add("com.tosmart.dvb.common.mainmenu.LeanbackMainActivity");
+                  } else if ("settings".equals(key)) {
+                      list.add("com.tosmart.dvb.common.home.shortcutsetting.ShortcutSettingActivity");
+                      list.add("com.tosmart.glide.home.HomeActivity");
+                  } else if ("dvb_s2".equals(key)) {
+                      list.add("com.excellence.osd.epgpro.ui.EpgProActivity");
+                      list.add("com.tosmart.glide.DvbAlias");
+                  } else if ("network".equals(key)) {
+                      list.add("com.tosmart.stb_extend.ext_view.view.NetUpdateActivity");
+                  }
+                  return list.toArray(new String[0]);
+              }
+
+              void launchGlideAction(String key, Runnable fallback) {
+                  String pkg = prefs.getString("glide_pkg_" + key, "");
+                  if (TextUtils.isEmpty(pkg)) pkg = resolveGlidePackage();
+
+                  String action = prefs.getString("glide_act_" + key, "");
+                  String uriStr = prefs.getString("glide_uri_" + key, "");
+
+                  if (!TextUtils.isEmpty(uriStr)) {
+                      try {
+                          Intent u = new Intent(Intent.ACTION_VIEW, Uri.parse(uriStr));
+                          if (!TextUtils.isEmpty(pkg)) u.setPackage(pkg);
+                          u.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(u);
+                          return;
+                      } catch (Exception ignored) {}
+                  }
+
+                  if (!TextUtils.isEmpty(action)) {
+                      try {
+                          Intent act = new Intent(action);
+                          if (!TextUtils.isEmpty(pkg)) act.setPackage(pkg);
+                          act.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(act);
+                          return;
+                      } catch (Exception ignored) {}
+                  }
+
+                  if (!TextUtils.isEmpty(pkg)) {
+                      for (String cls : fallbackGlideClassesForKey(key)) {
+                          try {
+                              Intent cmp = new Intent(Intent.ACTION_MAIN);
+                              cmp.setComponent(new ComponentName(pkg, cls));
+                              cmp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                              startActivity(cmp);
+                              return;
+                          } catch (SecurityException se) {
+                          } catch (Exception ignored) {}
+                      }
+                  }
+
+                  if (fallback != null) fallback.run();
+                  else launchGlide();
+              }
+
+              void openGlideActionConfigDialog() {
+                  final String[] keys = { "install", "channel_editor", "settings", "dvb_s2", "network" };
+                  final String[] labels = {
+                      tr("install") + " (Antenna)",
+                      tr("channel_editor"),
+                      tr("settings"),
+                      tr("dvb_s2"),
+                      tr("network")
+                  };
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("Other - Glide")
+                      .setItems(labels, (d, which) -> {
+                          final String k = keys[which];
+                          LinearLayout form = box(true, false);
+                          form.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+                          final EditText pkgEt = new EditText(this);
+                          pkgEt.setHint("Package (com.tosmart.glide)");
+                          pkgEt.setText(prefs.getString("glide_pkg_" + k, resolveGlidePackage()));
+                          form.addView(pkgEt);
+
+                          final EditText clsEt = new EditText(this);
+                          clsEt.setHint("Activity Class");
+                          clsEt.setText(prefs.getString("glide_cls_" + k, ""));
+                          form.addView(clsEt);
+
+                          final EditText actEt = new EditText(this);
+                          actEt.setHint("Intent Action (optional)");
+                          actEt.setText(prefs.getString("glide_act_" + k, ""));
+                          form.addView(actEt);
+
+                          final EditText uriEt = new EditText(this);
+                          uriEt.setHint("URI / Deep Link (optional)");
+                          uriEt.setText(prefs.getString("glide_uri_" + k, ""));
+                          form.addView(uriEt);
+
+                          new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle(labels[which])
+                              .setView(form)
+                              .setPositiveButton(tr("save"), (dd, ww) -> {
+                                  prefs.edit()
+                                      .putString("glide_pkg_" + k, pkgEt.getText().toString().trim())
+                                      .putString("glide_cls_" + k, clsEt.getText().toString().trim())
+                                      .putString("glide_act_" + k, actEt.getText().toString().trim())
+                                      .putString("glide_uri_" + k, uriEt.getText().toString().trim())
+                                      .apply();
+                                  Toast.makeText(this, tr("save"), Toast.LENGTH_SHORT).show();
+                              })
+                              .setNegativeButton(tr("close"), null)
+                              .show();
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
               App findAppByPkg(String pkg) {
                   if (pkg == null || pkg.isEmpty()) return null;
                   for (App a : apps) if (pkg.equals(a.pkg)) return a;
@@ -676,7 +813,7 @@ jobs:
                           case "dvb_setting": return "DVB Setting";
                           case "launcher": return "Launcher";
                           case "network": return "Network";
-                          case "other": return "OTHER";
+                          case "other": return "Other";
                           case "home": return "Home";
                           case "apps": return "Apps";
                           case "all_apps": return "All Apps";
@@ -795,7 +932,7 @@ jobs:
                           case "dvb_setting": return "تنظیمات DVB";
                           case "launcher": return "لانچر";
                           case "network": return "شبکه";
-                          case "other": return "سایر";
+                          case "other": return "Other";
                           case "home": return "خانه";
                           case "apps": return "برنامه‌ها";
                           case "all_apps": return "همه برنامه‌ها";
@@ -914,7 +1051,7 @@ jobs:
                           case "dvb_setting": return "Réglages DVB";
                           case "launcher": return "Lanceur";
                           case "network": return "Réseau";
-                          case "other": return "AUTRES";
+                          case "other": return "Other";
                           case "home": return "Accueil";
                           case "apps": return "Applis";
                           case "all_apps": return "Toutes les applis";
@@ -1032,7 +1169,7 @@ jobs:
                       case "dvb_setting": return "إعدادات DVB";
                       case "launcher": return "اللانشر";
                       case "network": return "الشبكة";
-                      case "other": return "OTHER";
+                      case "other": return "Other";
                       case "home": return "الرئيسية";
                       case "apps": return "التطبيقات";
                       case "all_apps": return "كل التطبيقات";
@@ -1669,6 +1806,7 @@ jobs:
 
                   View[] rows = new View[] {
                       rLang,
+                      appleGlassRow(tr("other"), "Glide", this::openGlideActionConfigDialog),
                       appleGlassRow(tr("splash_toggle"), showWelcomeSplash() ? tr("on") : tr("off"), () -> {
                           prefs.edit().putBoolean("show_splash", !showWelcomeSplash()).apply();
                           dlg.dismiss();
@@ -1960,14 +2098,14 @@ jobs:
 
                   add(appsRow, iconeTile(tr("market"), "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, this::store), 1.18f, 3);
                   add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, this::youtube), 1.18f, 3);
-                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchChannel("البث المباشر")), 1.18f, 3);
+                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))), 1.18f, 3);
                   page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.62f));
 
                   page.addView(text("DVB", 15, 0xFFE2E8F0, false));
                   LinearLayout dvbRow = box(false, false);
-                  add(dvbRow, iconeTile(tr("settings"), "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> open(new Intent(Settings.ACTION_SETTINGS))), 1.15f, 3);
-                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchChannel("البث المباشر")), 1.15f, 3);
-                  add(dvbRow, iconeTile(tr("scrambled"), "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, this::launchGlide), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("settings"), "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("scrambled"), "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("dvb_s2", this::launchGlide)), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("transfer_data"), "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("sw_update"), "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, this::openLauncherSettings), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("usb_mgr"), "", iconeDvbIcon(5), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
@@ -2170,11 +2308,11 @@ jobs:
 
                   LinearLayout center = box(false, false);
                   LinearLayout leftCol = box(true, false);
-                  View installBtn = classicSideBtn(tr("install"), classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, this::store);
+                  View installBtn = classicSideBtn(tr("install"), classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, () -> launchGlideAction("install", this::launchGlide));
                   add(leftCol, installBtn, 1f, 5);
-                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
-                  add(leftCol, classicSideBtn(tr("dvb_setting"), classicSideIcon(2), 0xFFF39C12, 0xFFD68910, this::launchGlide), 1f, 5);
-                  add(leftCol, classicSideBtn(tr("other"), classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("dvb_setting"), classicSideIcon(2), 0xFFF39C12, 0xFFD68910, () -> launchGlideAction("dvb_s2", this::launchGlide)), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("other"), classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, this::openGlideActionConfigDialog), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
 
                   Drawable moviesArt = posterOrCustom("classic_netflix");
@@ -2477,12 +2615,12 @@ jobs:
                   LinearLayout side = box(true, false);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
-                      sideItem(tr("install"), "⚙", 0xFF4CAF50, this::store),
-                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
-                      sideItem(tr("settings"), "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
-                      sideItem(tr("dvb_s2"), "📡", 0xFF1E88E5, this::launchGlide),
+                      sideItem(tr("install"), "⚙", 0xFF4CAF50, () -> launchGlideAction("install", this::launchGlide)),
+                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))),
+                      sideItem(tr("settings"), "⚒", 0xFF00ACC1, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))),
+                      sideItem(tr("dvb_s2"), "📡", 0xFF1E88E5, () -> launchGlideAction("dvb_s2", this::launchGlide)),
                       sideItem(tr("launcher"), "🎛", 0xFF7E57C2, this::openLauncherSettings),
-                      sideItem(tr("network"), "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
+                      sideItem(tr("network"), "📶", 0xFFFB8C00, () -> launchGlideAction("network", () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS))))
                   };
                   for (View v : sides) {
                       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
