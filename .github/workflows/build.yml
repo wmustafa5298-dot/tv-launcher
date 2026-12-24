@@ -49,7 +49,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 39; versionName '39.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 38; versionName '38.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -165,79 +165,6 @@ jobs:
                   } catch (Exception e) {
                       return false;
                   }
-              }
-
-              Drawable classicSideIconDrawable(final int kind, final int holeColor) {
-                  return new Drawable() {
-                      @Override public void draw(Canvas canvas) {
-                          Rect r = getBounds();
-                          float w = r.width();
-                          float h = r.height();
-                          if (w <= 0 || h <= 0) return;
-                          float cx = r.left + w * 0.5f;
-                          float cy = r.top + h * 0.5f;
-                          float s = Math.min(w, h);
-
-                          Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          stroke.setColor(Color.WHITE);
-                          stroke.setStyle(Paint.Style.STROKE);
-                          stroke.setStrokeWidth(Math.max(2f, s * 0.085f));
-                          stroke.setStrokeCap(Paint.Cap.ROUND);
-                          stroke.setStrokeJoin(Paint.Join.ROUND);
-
-                          Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-                          fill.setColor(Color.WHITE);
-                          fill.setStyle(Paint.Style.FILL);
-
-                          if (kind == 0) {
-                              RectF dish = new RectF(cx - s * 0.34f, cy - s * 0.24f, cx + s * 0.22f, cy + s * 0.32f);
-                              canvas.drawArc(dish, 25f, 155f, false, fill);
-                              canvas.drawLine(cx - s * 0.05f, cy + s * 0.14f, cx + s * 0.22f, cy - s * 0.16f, stroke);
-                              canvas.drawLine(cx - s * 0.18f, cy + s * 0.36f, cx + s * 0.04f, cy + s * 0.36f, stroke);
-                              canvas.drawLine(cx - s * 0.07f, cy + s * 0.22f, cx - s * 0.07f, cy + s * 0.36f, stroke);
-                              RectF wave1 = new RectF(cx + s * 0.04f, cy - s * 0.38f, cx + s * 0.38f, cy - s * 0.04f);
-                              canvas.drawArc(wave1, 190f, 80f, false, stroke);
-                              RectF wave2 = new RectF(cx + s * 0.16f, cy - s * 0.44f, cx + s * 0.46f, cy - s * 0.14f);
-                              canvas.drawArc(wave2, 195f, 70f, false, stroke);
-                          } else if (kind == 1) {
-                              RectF tv = new RectF(cx - s * 0.40f, cy - s * 0.26f, cx + s * 0.40f, cy + s * 0.26f);
-                              canvas.drawRoundRect(tv, s * 0.09f, s * 0.09f, stroke);
-                              Path tri = new Path();
-                              tri.moveTo(cx - s * 0.10f, cy - s * 0.13f);
-                              tri.lineTo(cx + s * 0.18f, cy);
-                              tri.lineTo(cx - s * 0.10f, cy + s * 0.13f);
-                              tri.close();
-                              canvas.drawPath(tri, fill);
-                              canvas.drawLine(cx - s * 0.20f, cy + s * 0.37f, cx + s * 0.20f, cy + s * 0.37f, stroke);
-                          } else if (kind == 2) {
-                              float outerR = s * 0.34f;
-                              float innerR = s * 0.24f;
-                              int teeth = 8;
-                              for (int i = 0; i < teeth; i++) {
-                                  double ang = i * (2 * Math.PI / teeth);
-                                  float tx = cx + (float) Math.cos(ang) * outerR;
-                                  float ty = cy + (float) Math.sin(ang) * outerR;
-                                  canvas.drawCircle(tx, ty, s * 0.075f, fill);
-                              }
-                              canvas.drawCircle(cx, cy, innerR, fill);
-                              Paint hole = new Paint(Paint.ANTI_ALIAS_FLAG);
-                              hole.setColor(holeColor);
-                              hole.setStyle(Paint.Style.FILL);
-                              canvas.drawCircle(cx, cy, s * 0.12f, hole);
-                          } else {
-                              float pad = s * 0.08f;
-                              float sz = s * 0.32f;
-                              float rad = s * 0.07f;
-                              canvas.drawRoundRect(new RectF(cx - sz - pad, cy - sz - pad, cx - pad, cy - pad), rad, rad, fill);
-                              canvas.drawRoundRect(new RectF(cx + pad, cy - sz - pad, cx + sz + pad, cy - pad), rad, rad, fill);
-                              canvas.drawRoundRect(new RectF(cx - sz - pad, cy + pad, cx - pad, cy + sz + pad), rad, rad, fill);
-                              canvas.drawRoundRect(new RectF(cx + pad, cy + pad, cx + sz + pad, cy + sz + pad), rad, rad, fill);
-                          }
-                      }
-                      @Override public void setAlpha(int alpha) {}
-                      @Override public void setColorFilter(ColorFilter colorFilter) {}
-                      @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-                  };
               }
 
               Drawable playStoreLogoDrawable() {
@@ -736,20 +663,19 @@ jobs:
                       .show();
               }
 
-              View classicSideBtn(String label, int iconKind, int c1, int c2, Runnable run) {
+              View classicSideBtn(String label, String icon, int c1, int c2, Runnable run) {
                   LinearLayout row = box(false, true);
                   row.setGravity(Gravity.CENTER_VERTICAL);
                   row.setPadding(dp(12), dp(6), dp(12), dp(6));
                   row.setBackground(solidShape(c1, c2, 6, false));
 
-                  ImageView ic = new ImageView(this);
-                  ic.setImageDrawable(classicSideIconDrawable(iconKind, c2));
-                  ic.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                  TextView ic = text(icon, 15, Color.WHITE, true);
+                  ic.setGravity(Gravity.CENTER);
                   row.addView(ic, new LinearLayout.LayoutParams(dp(28), dp(28)));
 
                   TextView t = text(label, 13, Color.WHITE, true);
                   t.setSingleLine();
-                  t.setPadding(dp(10), 0, 0, 0);
+                  t.setPadding(dp(8), 0, 0, 0);
                   row.addView(t);
 
                   final View border = new View(this);
@@ -904,11 +830,11 @@ jobs:
 
                   LinearLayout center = box(false, false);
                   LinearLayout leftCol = box(true, false);
-                  View installBtn = classicSideBtn("Installation", 0, 0xFF2196F3, 0xFF1565C0, () -> store());
+                  View installBtn = classicSideBtn("Installation", "🛰", 0xFF2196F3, 0xFF1565C0, () -> store());
                   add(leftCol, installBtn, 1f, 5);
-                  add(leftCol, classicSideBtn("Channel", 1, 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
-                  add(leftCol, classicSideBtn("DVB Setting", 2, 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
-                  add(leftCol, classicSideBtn("Other", 3, 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
+                  add(leftCol, classicSideBtn("Channel", "▶", 0xFF239B6E, 0xFF146C4B, () -> launchChannel("البث المباشر")), 1f, 5);
+                  add(leftCol, classicSideBtn("DVB Setting", "⚙", 0xFFF39C12, 0xFFD68910, () -> launchGlide()), 1f, 5);
+                  add(leftCol, classicSideBtn("Other", "▦", 0xFF6B63D6, 0xFF4B43B5, () -> show(null)), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
 
                   Drawable moviesArt = posterOrCustom("classic_netflix");
@@ -1309,10 +1235,12 @@ jobs:
                           closeAppsLayer();
                           return true;
                       }
-                      if (k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN || k == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                      if (k == KeyEvent.KEYCODE_PAGE_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN
+                          || k == KeyEvent.KEYCODE_MEDIA_NEXT || k == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) {
                           if (appsNextAction != null) { appsNextAction.run(); return true; }
                       }
-                      if (k == KeyEvent.KEYCODE_PAGE_UP || k == KeyEvent.KEYCODE_CHANNEL_UP || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                      if (k == KeyEvent.KEYCODE_PAGE_UP || k == KeyEvent.KEYCODE_CHANNEL_UP
+                          || k == KeyEvent.KEYCODE_MEDIA_PREVIOUS || k == KeyEvent.KEYCODE_MEDIA_REWIND) {
                           if (appsPrevAction != null) { appsPrevAction.run(); return true; }
                       }
                   }
@@ -1448,7 +1376,7 @@ jobs:
                   shellLp.gravity = Gravity.CENTER_HORIZONTAL;
                   shell.setPadding(dp(6), dp(4), dp(6), dp(4));
 
-                  final TextView pageInfo = text("1/2", 14, 0xFFFFFFFF, true);
+                  final TextView pageInfo = text("1/" + totalPages, 14, 0xFFFFFFFF, true);
                   final TextView prevBtn = text("⌃", 18, Color.WHITE, true);
                   final TextView nextBtn = text("⌄", 18, Color.WHITE, true);
 
@@ -1587,6 +1515,14 @@ jobs:
                               if (cur != null) cur.setId(View.generateViewId());
                           }
                       }
+
+                      View firstTopCell = null;
+                      View firstBotCell = null;
+                      for (int c = 0; c < cols; c++) {
+                          if (firstTopCell == null && cells[0][c] != null) firstTopCell = cells[0][c];
+                          if (firstBotCell == null && cells[rows - 1][c] != null) firstBotCell = cells[rows - 1][c];
+                      }
+
                       for (int r = 0; r < rows; r++) {
                           for (int c = 0; c < cols; c++) {
                               View cur = cells[r][c];
@@ -1603,6 +1539,15 @@ jobs:
                               if (r < rows - 1 && cells[r + 1][c] != null) cur.setNextFocusDownId(cells[r + 1][c].getId());
                               else cur.setNextFocusDownId(nextBtn.getId());
                           }
+                      }
+
+                      if (firstTopCell != null) {
+                          prevBtn.setNextFocusLeftId(firstTopCell.getId());
+                          prevBtn.setNextFocusDownId(nextBtn.getId());
+                      }
+                      if (firstBotCell != null) {
+                          nextBtn.setNextFocusLeftId(firstBotCell.getId());
+                          nextBtn.setNextFocusUpId(prevBtn.getId());
                       }
                   };
 
