@@ -48,7 +48,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 28; versionName '28.0' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 29; versionName '29.0' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -532,7 +532,7 @@ jobs:
                       sideItem("Installation", "⚙", 0xFF4CAF50, () -> store()),
                       sideItem("Channel", "📺", 0xFFD81B60, () -> launchChannel("البث المباشر")),
                       sideItem("Settings", "⚒", 0xFF00ACC1, () -> open(new Intent(Settings.ACTION_SETTINGS))),
-                      sideItem("USB", "⏏", 0xFF1E88E5, () -> show("USB والملفات")),
+                      sideItem("DVB S2", "📡", 0xFF1E88E5, () -> launchGlide()),
                       sideItem("Network", "📶", 0xFFFB8C00, () -> open(new Intent(Settings.ACTION_WIFI_SETTINGS)))
                   };
                   for (View v : sides) {
@@ -642,6 +642,18 @@ jobs:
               void open(Intent i) {
                   try { startActivity(i); }
                   catch (Exception e) { Toast.makeText(this, "تعذر الفتح", Toast.LENGTH_SHORT).show(); }
+              }
+
+              void launchGlide() {
+                  for (App a : apps) {
+                      String p = a.pkg == null ? "" : a.pkg.toLowerCase(Locale.ROOT);
+                      String n = a.name == null ? "" : a.name.toLowerCase(Locale.ROOT);
+                      if (p.contains("glide") || n.contains("glide")) {
+                          open(a.intent);
+                          return;
+                      }
+                  }
+                  Toast.makeText(this, "تطبيق Glide غير مثبت", Toast.LENGTH_SHORT).show();
               }
 
               void launchChannel(String fallbackCat) {
