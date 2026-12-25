@@ -139,13 +139,18 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
           import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
           import android.view.Gravity;
           import android.view.KeyEvent;
+          import android.view.View;
           import android.widget.Button;
           import android.widget.FrameLayout;
           import android.widget.LinearLayout;
+          import android.widget.ProgressBar;
           import android.widget.TextView;
           import android.widget.Toast;
           import androidx.media3.common.MediaItem;
@@ -153,13 +158,23 @@ jobs:
           import androidx.media3.common.Player;
           import androidx.media3.exoplayer.ExoPlayer;
           import androidx.media3.ui.PlayerView;
+          import java.text.SimpleDateFormat;
+          import java.util.Date;
+          import java.util.Locale;
 
           public class InternalPlayerActivity extends Activity {
               public static final String EXTRA_TITLE = "title";
               public static final String EXTRA_URL = "url";
+              public static final String EXTRA_SOURCE = "source";
+              public static final String EXTRA_NUMBER = "number";
 
               private ExoPlayer player;
               private PlayerView playerView;
+              private LinearLayout infoBar;
+              private final Handler handler = new Handler(Looper.getMainLooper());
+              private final Runnable hideInfoBarRunnable = () -> {
+                  if (infoBar != null) infoBar.setVisibility(View.GONE);
+              };
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -167,6 +182,9 @@ jobs:
 
                   String title = getIntent().getStringExtra(EXTRA_TITLE);
                   final String url = getIntent().getStringExtra(EXTRA_URL);
+                  String source = getIntent().getStringExtra(EXTRA_SOURCE);
+                  int number = getIntent().getIntExtra(EXTRA_NUMBER, 1);
+
                   if (url == null || url.trim().isEmpty()) {
                       finish();
                       return;
@@ -176,20 +194,105 @@ jobs:
                   root.setBackgroundColor(Color.BLACK);
 
                   playerView = new PlayerView(this);
-                  playerView.setUseController(true);
+                  playerView.setUseController(false);
                   root.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
 
-                  LinearLayout topBar = new LinearLayout(this);
-                  topBar.setOrientation(LinearLayout.HORIZONTAL);
-                  topBar.setGravity(Gravity.CENTER_VERTICAL);
-                  topBar.setBackgroundColor(0x88000000);
-                  topBar.setPadding(24, 12, 24, 12);
+                  // LIVE badge top-right
+                  TextView liveBadge = new TextView(this);
+                  liveBadge.setText("● LIVE");
+                  liveBadge.setTextColor(Color.WHITE);
+                  liveBadge.setTextSize(14);
+                  liveBadge.setBackgroundColor(0xCCDC2626);
+                  liveBadge.setPadding(18, 6, 18, 6);
+                  FrameLayout.LayoutParams liveLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+                  liveLp.setMargins(24, 20, 24, 0);
+                  root.addView(liveBadge, liveLp);
 
-                  TextView tv = new TextView(this);
-                  tv.setText(title != null ? title : "IPTV");
-                  tv.setTextColor(Color.WHITE);
-                  tv.setTextSize(18);
-                  topBar.addView(tv, new LinearLayout.LayoutParams(0, -2, 1f));
+                  // InfoBar matching DVB/IPTV screenshot
+                  infoBar = new LinearLayout(this);
+                  infoBar.setOrientation(LinearLayout.VERTICAL);
+                  infoBar.setPadding(28, 14, 28, 16);
+                  GradientDrawable barBg = new GradientDrawable(
+                      GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[] { 0xD9111827, 0xF2060A12 }
+                  );
+                  infoBar.setBackground(barBg);
+
+                  LinearLayout topRow = new LinearLayout(this);
+                  topRow.setOrientation(LinearLayout.HORIZONTAL);
+                  topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                  TextView chNum = new TextView(this);
+                  chNum.setText(String.format(Locale.US, "%03d", number));
+                  chNum.setTextColor(0xFFFACC15);
+                  chNum.setTextSize(26);
+                  chNum.setPadding(0, 0, 18, 0);
+                  topRow.addView(chNum);
+
+                  TextView chTitle = new TextView(this);
+                  chTitle.setText(title != null ? title : "IPTV");
+                  chTitle.setTextColor(0xFF4ADE80);
+                  chTitle.setTextSize(22);
+                  topRow.addView(chTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  TextView srcBadge = new TextView(this);
+                  srcBadge.setText(source != null ? source : "IPTV");
+                  srcBadge.setTextColor(Color.WHITE);
+                  srcBadge.setTextSize(13);
+                  srcBadge.setBackgroundColor(0x55334155);
+                  srcBadge.setPadding(12, 4, 12, 4);
+                  topRow.addView(srcBadge);
+
+                  infoBar.addView(topRow);
+
+                  LinearLayout midRow = new LinearLayout(this);
+                  midRow.setOrientation(LinearLayout.HORIZONTAL);
+                  midRow.setGravity(Gravity.CENTER_VERTICAL);
+                  midRow.setPadding(0, 8, 0, 6);
+
+                  LinearLayout progCol = new LinearLayout(this);
+                  progCol.setOrientation(LinearLayout.VERTICAL);
+                  TextView nowTv = new TextView(this);
+                  nowTv.setText("Live Stream • Active");
+                  nowTv.setTextColor(0xFF38BDF8);
+                  nowTv.setTextSize(15);
+                  progCol.addView(nowTv);
+
+                  ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                  pb.setMax(100);
+                  pb.setProgress(65);
+                  LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(-1, 10);
+                  pbLp.topMargin = 6;
+                  progCol.addView(pb, pbLp);
+                  midRow.addView(progCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  LinearLayout clockCol = new LinearLayout(this);
+                  clockCol.setOrientation(LinearLayout.VERTICAL);
+                  clockCol.setGravity(Gravity.END);
+                  clockCol.setPadding(24, 0, 0, 0);
+                  TextView timeTv = new TextView(this);
+                  timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
+                  timeTv.setTextColor(Color.WHITE);
+                  timeTv.setTextSize(16);
+                  clockCol.addView(timeTv);
+                  TextView dateTv = new TextView(this);
+                  dateTv.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date()));
+                  dateTv.setTextColor(0xFFCBD5E1);
+                  dateTv.setTextSize(12);
+                  clockCol.addView(dateTv);
+                  midRow.addView(clockCol);
+
+                  infoBar.addView(midRow);
+
+                  LinearLayout botRow = new LinearLayout(this);
+                  botRow.setOrientation(LinearLayout.HORIZONTAL);
+                  botRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                  TextView metaTv = new TextView(this);
+                  metaTv.setText("[" + (source != null ? source : "IPTV") + "]  OK/INFO: InfoBar  •  BACK: Exit");
+                  metaTv.setTextColor(0xFF94A3B8);
+                  metaTv.setTextSize(12);
+                  botRow.addView(metaTv, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   Button extBtn = new Button(this);
                   extBtn.setText("خارجي");
@@ -204,21 +307,28 @@ jobs:
                           Toast.makeText(this, "لا يوجد مشغل خارجي", Toast.LENGTH_SHORT).show();
                       }
                   });
-                  topBar.addView(extBtn);
+                  botRow.addView(extBtn);
 
                   Button closeBtn = new Button(this);
                   closeBtn.setText("إغلاق");
                   closeBtn.setOnClickListener(v -> finish());
-                  topBar.addView(closeBtn);
+                  botRow.addView(closeBtn);
 
-                  root.addView(topBar, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+                  infoBar.addView(botRow);
+
+                  FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+                  root.addView(infoBar, barLp);
+
+                  root.setOnClickListener(v -> toggleInfoBar());
                   setContentView(root);
+                  showInfoBarTemporarily();
 
                   player = new ExoPlayer.Builder(this).build();
                   playerView.setPlayer(player);
                   player.addListener(new Player.Listener() {
                       @Override
                       public void onPlayerError(PlaybackException error) {
+                          showInfoBarTemporarily();
                           Toast.makeText(InternalPlayerActivity.this, "تعذر تشغيل البث داخلياً", Toast.LENGTH_SHORT).show();
                       }
                   });
@@ -227,11 +337,36 @@ jobs:
                   player.play();
               }
 
+              private void showInfoBarTemporarily() {
+                  if (infoBar == null) return;
+                  infoBar.setVisibility(View.VISIBLE);
+                  handler.removeCallbacks(hideInfoBarRunnable);
+                  handler.postDelayed(hideInfoBarRunnable, 6000L);
+              }
+
+              private void toggleInfoBar() {
+                  if (infoBar == null) return;
+                  if (infoBar.getVisibility() == View.VISIBLE) {
+                      handler.removeCallbacks(hideInfoBarRunnable);
+                      infoBar.setVisibility(View.GONE);
+                  } else {
+                      showInfoBarTemporarily();
+                  }
+              }
+
               @Override
               public boolean dispatchKeyEvent(KeyEvent event) {
-                  if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                      finish();
-                      return true;
+                  if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                      int k = event.getKeyCode();
+                      if (k == KeyEvent.KEYCODE_BACK) {
+                          finish();
+                          return true;
+                      }
+                      if (k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU
+                          || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
+                          toggleInfoBar();
+                          return true;
+                      }
                   }
                   return super.dispatchKeyEvent(event);
               }
@@ -239,6 +374,7 @@ jobs:
               @Override
               protected void onStop() {
                   super.onStop();
+                  handler.removeCallbacks(hideInfoBarRunnable);
                   if (player != null) {
                       player.setPlayWhenReady(false);
                   }
@@ -246,6 +382,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  handler.removeCallbacks(hideInfoBarRunnable);
                   if (player != null) {
                       player.release();
                       player = null;
@@ -269,10 +406,14 @@ jobs:
           import android.text.TextUtils;
           import android.view.*;
           import android.widget.*;
+          import androidx.media3.common.MediaItem;
+          import androidx.media3.exoplayer.ExoPlayer;
+          import androidx.media3.ui.PlayerView;
           import java.io.*;
           import java.net.HttpURLConnection;
           import java.net.URL;
           import java.net.URLEncoder;
+          import java.text.SimpleDateFormat;
           import java.util.*;
           import org.json.JSONArray;
           import org.json.JSONObject;
@@ -1166,11 +1307,17 @@ jobs:
               }
 
               void playIptvChannel(IptvChannel ch) {
+                  playIptvChannelWithNumber(ch, 1);
+              }
+
+              void playIptvChannelWithNumber(IptvChannel ch, int number) {
                   if (ch == null || TextUtils.isEmpty(ch.url)) return;
                   try {
                       Intent p = new Intent(this, InternalPlayerActivity.class);
                       p.putExtra(InternalPlayerActivity.EXTRA_TITLE, ch.name);
                       p.putExtra(InternalPlayerActivity.EXTRA_URL, ch.url);
+                      p.putExtra(InternalPlayerActivity.EXTRA_SOURCE, ch.source);
+                      p.putExtra(InternalPlayerActivity.EXTRA_NUMBER, number);
                       startActivity(p);
                   } catch (Exception e) {
                       Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -1185,7 +1332,7 @@ jobs:
               }
 
               void openSavedChannelsDialog(final String filterSource) {
-                  List<IptvChannel> all = loadIptvChannels();
+                  final List<IptvChannel> all = loadIptvChannels();
                   final List<IptvChannel> filtered = new ArrayList<>();
                   for (IptvChannel c : all) {
                       if ("ALL".equals(filterSource) || c.source.toUpperCase(Locale.ROOT).startsWith(filterSource)) {
@@ -1203,18 +1350,267 @@ jobs:
                       return;
                   }
 
-                  String[] labels = new String[filtered.size()];
-                  for (int i = 0; i < filtered.size(); i++) {
-                      IptvChannel c = filtered.get(i);
-                      labels[i] = "[" + c.source + "]  " + c.name;
-                  }
+                  final Dialog dlg = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+                  FrameLayout root = new FrameLayout(this);
+                  root.setBackgroundColor(0xF2060A12);
+                  if (isRtlLang()) root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                      .setTitle("القنوات المحفوظة (" + filtered.size() + ")")
-                      .setItems(labels, (d, which) -> playIptvChannel(filtered.get(which)))
-                      .setNeutralButton("إدارة / إضافة", (d, w) -> openInstallIptvMenu())
-                      .setNegativeButton(tr("close"), null)
-                      .show();
+                  LinearLayout page = box(true, false);
+                  page.setPadding(dp(24), dp(16), dp(24), dp(14));
+                  root.addView(page, new FrameLayout.LayoutParams(-1, -1));
+
+                  // Header
+                  LinearLayout head = box(false, false);
+                  head.setGravity(Gravity.CENTER_VERTICAL);
+                  head.addView(text("Channel Editor", 26, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  LinearLayout dtBox = box(true, false);
+                  dtBox.setGravity(Gravity.END);
+                  dtBox.addView(text(new SimpleDateFormat("yyyy/MM/dd", Locale.US).format(new Date()), 12, 0xFFCBD5E1, false));
+                  dtBox.addView(text(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()), 18, Color.WHITE, true));
+                  head.addView(dtBox);
+                  page.addView(head, new LinearLayout.LayoutParams(-1, -2));
+
+                  // 3-Column Body
+                  LinearLayout cols = box(false, false);
+                  cols.setPadding(0, dp(10), 0, dp(10));
+
+                  // Left column: channel list
+                  LinearLayout leftCol = box(true, false);
+                  leftCol.setBackgroundColor(0x66111827);
+                  leftCol.setPadding(dp(8), dp(8), dp(8), dp(8));
+                  TextView leftHdr = text("[IP NETWORK]  (" + filtered.size() + ")", 13, 0xFF38BDF8, true);
+                  leftHdr.setPadding(dp(4), 0, 0, dp(6));
+                  leftCol.addView(leftHdr);
+
+                  final String[] queryRef = { "" };
+                  final int[] selectedIdxRef = { 0 };
+                  final String[] editModeRef = { "Play" };
+
+                  final ListView lv = new ListView(this);
+                  lv.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+                  lv.setDivider(new ColorDrawable(0x22FFFFFF));
+                  lv.setDividerHeight(1);
+                  leftCol.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  TextView pathTv = text("IPTV / " + filterSource, 12, 0xFF38BDF8, false);
+                  pathTv.setPadding(dp(4), dp(6), 0, 0);
+                  leftCol.addView(pathTv);
+                  cols.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.15f));
+
+                  // Middle column: Edit actions
+                  LinearLayout midCol = box(true, false);
+                  midCol.setBackgroundColor(0x660F172A);
+                  midCol.setPadding(dp(10), dp(10), dp(10), dp(10));
+                  LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(dp(230), -1);
+                  midLp.setMargins(dp(10), 0, dp(10), 0);
+                  midCol.addView(text("Channel Tools", 14, 0xFF38BDF8, true));
+
+                  final ExoPlayer[] previewPlayer = new ExoPlayer[1];
+                  final PlayerView previewView = new PlayerView(this);
+                  previewView.setUseController(false);
+                  previewView.setBackgroundColor(Color.BLACK);
+
+                  final Runnable rebuildList = new Runnable() {
+                      @Override public void run() {
+                          List<String> rows = new ArrayList<>();
+                          String q = queryRef[0].toLowerCase(Locale.ROOT);
+                          for (int i = 0; i < filtered.size(); i++) {
+                              IptvChannel c = filtered.get(i);
+                              if (!q.isEmpty() && !c.name.toLowerCase(Locale.ROOT).contains(q) && !c.source.toLowerCase(Locale.ROOT).contains(q)) {
+                                  continue;
+                              }
+                              rows.add(String.format(Locale.US, "%04d   %s", i + 1, c.name));
+                          }
+                          ArrayAdapter<String> ad = new ArrayAdapter<String>(MainActivity.this, android.R.layout.simple_list_item_1, rows) {
+                              @Override public View getView(int position, View convertView, ViewGroup parent) {
+                                  View v = super.getView(position, convertView, parent);
+                                  TextView tv = (TextView) v;
+                                  tv.setTextColor(Color.WHITE);
+                                  tv.setTextSize(14);
+                                  tv.setSingleLine();
+                                  tv.setEllipsize(TextUtils.TruncateAt.END);
+                                  v.setBackgroundColor(position == selectedIdxRef[0] ? 0x5538BDF8 : Color.TRANSPARENT);
+                                  return v;
+                              }
+                          };
+                          lv.setAdapter(ad);
+                      }
+                  };
+
+                  final Runnable playPreview = new Runnable() {
+                      @Override public void run() {
+                          if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
+                          IptvChannel ch = filtered.get(selectedIdxRef[0]);
+                          try {
+                              if (previewPlayer[0] == null) {
+                                  previewPlayer[0] = new ExoPlayer.Builder(MainActivity.this).build();
+                                  previewView.setPlayer(previewPlayer[0]);
+                              }
+                              previewPlayer[0].setMediaItem(MediaItem.fromUri(Uri.parse(ch.url)));
+                              previewPlayer[0].prepare();
+                              previewPlayer[0].play();
+                          } catch (Exception ignored) {}
+                      }
+                  };
+
+                  Button playBtn = new Button(this);
+                  playBtn.setText("Play Fullscreen");
+                  playBtn.setOnClickListener(v -> {
+                      if (selectedIdxRef[0] >= 0 && selectedIdxRef[0] < filtered.size()) {
+                          dlg.dismiss();
+                          playIptvChannelWithNumber(filtered.get(selectedIdxRef[0]), selectedIdxRef[0] + 1);
+                      }
+                  });
+                  midCol.addView(playBtn);
+
+                  Button moveUpBtn = new Button(this);
+                  moveUpBtn.setText("Move Up");
+                  moveUpBtn.setOnClickListener(v -> {
+                      int idx = selectedIdxRef[0];
+                      if (idx > 0 && idx < filtered.size()) {
+                          Collections.swap(filtered, idx, idx - 1);
+                          selectedIdxRef[0] = idx - 1;
+                          saveIptvChannels(filtered);
+                          rebuildList.run();
+                      }
+                  });
+                  midCol.addView(moveUpBtn);
+
+                  Button moveDownBtn = new Button(this);
+                  moveDownBtn.setText("Move Down");
+                  moveDownBtn.setOnClickListener(v -> {
+                      int idx = selectedIdxRef[0];
+                      if (idx >= 0 && idx < filtered.size() - 1) {
+                          Collections.swap(filtered, idx, idx + 1);
+                          selectedIdxRef[0] = idx + 1;
+                          saveIptvChannels(filtered);
+                          rebuildList.run();
+                      }
+                  });
+                  midCol.addView(moveDownBtn);
+
+                  Button delBtn = new Button(this);
+                  delBtn.setText("Delete Service");
+                  delBtn.setOnClickListener(v -> {
+                      int idx = selectedIdxRef[0];
+                      if (idx >= 0 && idx < filtered.size()) {
+                          filtered.remove(idx);
+                          saveIptvChannels(filtered);
+                          selectedIdxRef[0] = Math.max(0, Math.min(selectedIdxRef[0], filtered.size() - 1));
+                          rebuildList.run();
+                      }
+                  });
+                  midCol.addView(delBtn);
+
+                  cols.addView(midCol, midLp);
+
+                  // Right column: Live preview + Edit mode
+                  LinearLayout rightCol = box(true, false);
+                  rightCol.setBackgroundColor(0x660F172A);
+                  rightCol.setPadding(dp(10), dp(10), dp(10), dp(10));
+                  rightCol.addView(previewView, new LinearLayout.LayoutParams(-1, dp(190)));
+
+                  TextView modeHdr = text("Select Edit Mode", 14, Color.WHITE, true);
+                  modeHdr.setPadding(0, dp(10), 0, dp(6));
+                  rightCol.addView(modeHdr);
+
+                  final TextView modeInfo = text("Current: " + editModeRef[0], 12, 0xFFCBD5E1, false);
+                  rightCol.addView(modeInfo);
+
+                  String[] modes = { "Play", "Move Services", "Delete Services", "Filter Source" };
+                  for (final String m : modes) {
+                      Button mb = new Button(this);
+                      mb.setText(m);
+                      mb.setOnClickListener(v -> {
+                          editModeRef[0] = m;
+                          modeInfo.setText("Current: " + m);
+                          if ("Filter Source".equals(m)) {
+                              dlg.dismiss();
+                              openSavedChannelsDialog("ALL".equals(filterSource) ? "M3U" : "ALL");
+                          }
+                      });
+                      rightCol.addView(mb);
+                  }
+                  cols.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 0.95f));
+
+                  page.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  // Bottom color bar
+                  LinearLayout bar = box(false, false);
+                  bar.setGravity(Gravity.CENTER_VERTICAL);
+                  bar.setBackgroundColor(0xAA020617);
+                  bar.setPadding(dp(10), dp(8), dp(10), dp(8));
+
+                  Button redBtn = new Button(this);
+                  redBtn.setText("Filter Source");
+                  redBtn.setBackgroundColor(0xFFDC2626);
+                  redBtn.setTextColor(Color.WHITE);
+                  redBtn.setOnClickListener(v -> {
+                      dlg.dismiss();
+                      openSavedChannelsDialog("ALL".equals(filterSource) ? "XTREAM" : "ALL");
+                  });
+                  bar.addView(redBtn);
+
+                  Button yellowBtn = new Button(this);
+                  yellowBtn.setText("Service Find");
+                  yellowBtn.setBackgroundColor(0xFFEAB308);
+                  yellowBtn.setTextColor(Color.BLACK);
+                  yellowBtn.setOnClickListener(v -> {
+                      final EditText et = new EditText(MainActivity.this);
+                      et.setHint("بحث عن قناة...");
+                      et.setText(queryRef[0]);
+                      new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
+                          .setTitle("Service Find")
+                          .setView(et)
+                          .setPositiveButton("بحث", (d, w) -> {
+                              queryRef[0] = et.getText().toString().trim();
+                              selectedIdxRef[0] = 0;
+                              rebuildList.run();
+                          })
+                          .show();
+                  });
+                  bar.addView(yellowBtn);
+
+                  Button blueBtn = new Button(this);
+                  blueBtn.setText("إدارة / إضافة");
+                  blueBtn.setBackgroundColor(0xFF2563EB);
+                  blueBtn.setTextColor(Color.WHITE);
+                  blueBtn.setOnClickListener(v -> {
+                      dlg.dismiss();
+                      openInstallIptvMenu();
+                  });
+                  bar.addView(blueBtn);
+
+                  Button exitBtn = new Button(this);
+                  exitBtn.setText(tr("close"));
+                  exitBtn.setOnClickListener(v -> dlg.dismiss());
+                  bar.addView(exitBtn);
+
+                  page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+
+                  lv.setOnItemClickListener((parent, view, position, id) -> {
+                      selectedIdxRef[0] = position;
+                      rebuildList.run();
+                      playPreview.run();
+                  });
+                  lv.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                      @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                          selectedIdxRef[0] = position;
+                      }
+                      @Override public void onNothingSelected(AdapterView<?> parent) {}
+                  });
+
+                  rebuildList.run();
+                  dlg.setOnDismissListener(d -> {
+                      if (previewPlayer[0] != null) {
+                          previewPlayer[0].release();
+                          previewPlayer[0] = null;
+                      }
+                  });
+                  dlg.setContentView(root);
+                  dlg.show();
+                  lv.requestFocus();
               }
 
               void openGlideActionConfigDialog() {
