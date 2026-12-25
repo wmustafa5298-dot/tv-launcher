@@ -29,6 +29,20 @@ jobs:
             fi
           }
 
+          move_assets() {
+            if [ -d "assets" ]; then
+              for f in assets/*.png assets/*.jpg assets/*.jpeg assets/*.webp; do
+                [ -f "$f" ] || continue
+                fname=$(basename "$f")
+                base="${fname%.*}"
+                ext="${fname##*.}"
+                ext=$(echo "$ext" | tr '[:upper:]' '[:lower:]')
+                rm -f "app/src/main/res/drawable/${base}".*
+                mv "$f" "app/src/main/res/drawable/${base}.${ext}"
+              done
+            fi
+          }
+
           copy_asset "online_tv"
           copy_asset "sano"
           copy_asset "movies"
@@ -42,6 +56,7 @@ jobs:
           copy_asset "icone_bg"
           copy_asset "preview_banner"
           copy_asset "welcome_bg"
+          move_assets
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -273,7 +288,10 @@ jobs:
               }
 
               void applyBgTheme() {
-                  if (outerRoot != null) outerRoot.setBackground(buildBackgroundDrawable());
+                  if (outerRoot != null) {
+                      outerRoot.setBackground(buildBackgroundDrawable());
+                      outerRoot.setAlpha(prefs.getBoolean("night_mode", false) ? 0.72f : 1.0f);
+                  }
               }
 
               Drawable circleGlyphDrawable(String glyph, int bgColor, int fgColor) {
@@ -714,21 +732,10 @@ jobs:
                   };
               }
 
-              String[] posterRadiusNames() {
-                  return new String[] { tr("rad_0"), tr("rad_1"), tr("rad_2"), tr("rad_3") };
-              }
-
-              String[] posterDimNames() {
-                  return new String[] { tr("dim_0"), tr("dim_1"), tr("dim_2"), tr("dim_3") };
-              }
-
-              String[] styleNames() {
-                  return new String[] { tr("style_0"), tr("style_1"), tr("style_2"), tr("style_3") };
-              }
-
-              String[] bgNames() {
-                  return new String[] { tr("bg_0"), tr("bg_1"), tr("bg_2"), tr("bg_3"), tr("bg_4") };
-              }
+              String[] posterRadiusNames() { return new String[] { tr("rad_0"), tr("rad_1"), tr("rad_2"), tr("rad_3") }; }
+              String[] posterDimNames() { return new String[] { tr("dim_0"), tr("dim_1"), tr("dim_2"), tr("dim_3") }; }
+              String[] styleNames() { return new String[] { tr("style_0"), tr("style_1"), tr("style_2"), tr("style_3") }; }
+              String[] bgNames() { return new String[] { tr("bg_0"), tr("bg_1"), tr("bg_2"), tr("bg_3"), tr("bg_4") }; }
 
               void openPosterPicker() {
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -745,6 +752,26 @@ jobs:
                           recreate();
                       })
                       .show();
+              }
+
+              void openPosterMoveDialog() {
+                  final String[] labels = posterLabels();
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle(tr("move_posters"))
+                      .setItems(labels, (d, which) -> {
+                          final String key = POSTER_KEYS[which];
+                          String[] actions = { "نقل للأمام", "نقل للخلف", "إعادة الترتيب" };
+                          new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle(labels[which])
+                              .setItems(actions, (d2, act) -> {
+                                  int shift = prefs.getInt("poster_shift_" + key, 0);
+                                  if (act == 0) shift++;
+                                  else if (act == 1) shift--;
+                                  else shift = 0;
+                                  prefs.edit().putInt("poster_shift_" + key, shift).apply();
+                                  Toast.makeText(this, "تم تحديث موضع البوستر", Toast.LENGTH_SHORT).show();
+                              }).show();
+                      }).show();
               }
 
               @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -796,6 +823,9 @@ jobs:
                           case "bg": return "Background";
                           case "custom_bg": return "Custom Background";
                           case "custom_posters": return "Custom Posters";
+                          case "move_posters": return "Move Icons & Posters";
+                          case "night_mode": return "Night Mode";
+                          case "confirm_exit": return "Confirm Exit";
                           case "ui_scale": return "UI Scale";
                           case "badges": return "Poster Badges";
                           case "shortcuts": return "Shortcuts Bar";
@@ -915,6 +945,9 @@ jobs:
                           case "bg": return "پس‌زمینه";
                           case "custom_bg": return "پس‌زمینه دلخواه";
                           case "custom_posters": return "پوستر دلخواه";
+                          case "move_posters": return "انتقال آیکون‌ها و پوسترها";
+                          case "night_mode": return "حالت شب";
+                          case "confirm_exit": return "تایید خروج";
                           case "ui_scale": return "مقیاس رابط";
                           case "badges": return "برچسب پوسترها";
                           case "shortcuts": return "نوار میانبرها";
@@ -1034,6 +1067,9 @@ jobs:
                           case "bg": return "Arrière-plan";
                           case "custom_bg": return "Fond personnalisé";
                           case "custom_posters": return "Affiches personnalisées";
+                          case "move_posters": return "Déplacer icônes & affiches";
+                          case "night_mode": return "Mode nuit";
+                          case "confirm_exit": return "Confirmer la sortie";
                           case "ui_scale": return "Échelle UI";
                           case "badges": return "Badges affiches";
                           case "shortcuts": return "Barre raccourcis";
@@ -1152,6 +1188,9 @@ jobs:
                       case "bg": return "الخلفية";
                       case "custom_bg": return "خلفية من الجهاز";
                       case "custom_posters": return "تغيير البوسترات";
+                      case "move_posters": return "نقل الأيقونات والبوسترات";
+                      case "night_mode": return "الوضع الليلي للشاشة";
+                      case "confirm_exit": return "تأكيد الخروج";
                       case "ui_scale": return "حجم الواجهة";
                       case "badges": return "شارات البوسترات";
                       case "shortcuts": return "شريط الاختصارات";
@@ -1855,6 +1894,18 @@ jobs:
                       }),
                       appleGlassRow(tr("custom_bg"), "", () -> pickImageFromDevice(REQ_PICK_BG)),
                       appleGlassRow(tr("custom_posters"), "", this::openPosterPicker),
+                      appleGlassRow(tr("move_posters"), "ترتيب", this::openPosterMoveDialog),
+                      appleGlassRow(tr("night_mode"), prefs.getBoolean("night_mode", false) ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("night_mode", !prefs.getBoolean("night_mode", false)).apply();
+                          applyBgTheme();
+                          dlg.dismiss();
+                          openLauncherSettings();
+                      }),
+                      appleGlassRow(tr("confirm_exit"), prefs.getBoolean("confirm_exit", false) ? tr("on") : tr("off"), () -> {
+                          prefs.edit().putBoolean("confirm_exit", !prefs.getBoolean("confirm_exit", false)).apply();
+                          dlg.dismiss();
+                          openLauncherSettings();
+                      }),
                       appleGlassRow(tr("ui_scale"), scaleCurrent, () -> {
                           int cur = prefs.getInt("ui_scale_idx", 2);
                           new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
@@ -1904,13 +1955,18 @@ jobs:
                               .remove("poster_dim_idx").remove("show_play_icons").remove("show_shortcuts_bar")
                               .remove("show_sidebar").remove("clock_24h").remove("default_dvb_pkg")
                               .remove("focus_mode").remove("focus_color").remove("anim_effect")
-                              .remove("show_badges").remove("show_splash").remove("lang_code").remove("cat_OTHER_CUSTOM");
+                              .remove("show_badges").remove("show_splash").remove("lang_code").remove("cat_OTHER_CUSTOM")
+                              .remove("night_mode").remove("confirm_exit");
+                          for (String k : POSTER_KEYS) ed.remove("poster_shift_" + k);
                           for (String ck : CARD_KEYS) ed.remove(cardPrefKey(ck));
                           ed.apply();
                           splashShownThisSession = false;
                           dlg.dismiss();
                           recreate();
-                      })
+                      }),
+                      appleGlassRow("يكرم طاري الله سيف ينيج", "★", () ->
+                          Toast.makeText(MainActivity.this, "يكرم طاري الله سيف ينيج", Toast.LENGTH_SHORT).show()
+                      )
                   };
 
                   for (View r : rows) {
@@ -2751,6 +2807,14 @@ jobs:
                   }
                   if (appsOpen) {
                       closeAppsLayer();
+                      return;
+                  }
+                  if (prefs.getBoolean("confirm_exit", false)) {
+                      new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                          .setTitle(tr("confirm_exit"))
+                          .setPositiveButton(tr("on"), (d, w) -> finish())
+                          .setNegativeButton(tr("close"), null)
+                          .show();
                   }
               }
 
