@@ -81,7 +81,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 63; versionName '50.13-GLIDE-FEATURES-FULL' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 64; versionName '50.14-IPTV-XTREAM-M3U-STALKER' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -93,13 +93,14 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
             <uses-feature android:name="android.software.leanback" android:required="false"/>
             <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
+            <uses-permission android:name="android.permission.INTERNET"/>
             <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
             <queries>
               <intent>
                 <action android:name="android.intent.action.MAIN"/>
               </intent>
             </queries>
-            <application android:label="شاشتي" android:icon="@android:drawable/sym_def_app_icon">
+            <application android:label="شاشتي" android:icon="@android:drawable/sym_def_app_icon" android:usesCleartextTraffic="true">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                   android:screenOrientation="landscape"
                   android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
@@ -133,10 +134,22 @@ jobs:
           import android.view.*;
           import android.widget.*;
           import java.io.*;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
+          import java.net.URLEncoder;
           import java.util.*;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
 
           public class MainActivity extends Activity {
               static class App { String pkg, name; Drawable icon; Intent intent; }
+              static class IptvChannel {
+                  String name, url, source;
+                  IptvChannel(String name, String url, String source) {
+                      this.name = name; this.url = url; this.source = source;
+                  }
+              }
+
               final List<App> apps = new ArrayList<>();
               SharedPreferences prefs;
 
@@ -167,6 +180,7 @@ jobs:
 
               static final int REQ_PICK_BG = 101;
               static final int REQ_PICK_POSTER = 102;
+              static final int REQ_PICK_M3U = 103;
               String pendingPosterKey = null;
 
               static final String PREF_HIDDEN_APPS = "hidden_apps";
@@ -174,6 +188,18 @@ jobs:
               static final String PREF_AUTOSTART_PKG = "autostart_pkg";
               static final String PREF_SAFE_PAD_DP = "safe_pad_dp";
               static final String PREF_SETTINGS_PIN = "settings_pin";
+
+              static final String PREF_XT_HOST = "iptv_xt_host";
+              static final String PREF_XT_USER = "iptv_xt_user";
+              static final String PREF_XT_PASS = "iptv_xt_pass";
+              static final String PREF_XT_NAME = "iptv_xt_name";
+
+              static final String PREF_M3U_URL = "iptv_m3u_url";
+              static final String PREF_M3U_NAME = "iptv_m3u_name";
+
+              static final String PREF_ST_URL = "iptv_st_url";
+              static final String PREF_ST_MAC = "iptv_st_mac";
+              static final String PREF_ST_NAME = "iptv_st_name";
 
               static final String[] LANG_CODES = { "ar", "en", "fa", "fr" };
               static final String[] LANG_LABELS = { "العربية", "English", "فارسی", "Français" };
@@ -626,6 +652,435 @@ jobs:
                   else launchGlide();
               }
 
+              // ================= IPTV: XTREAM / M3U / STALKER =================
+              File iptvChannelsFile() { return new File(getFilesDir(), "iptv_channels.json"); }
+
+              String normalizeBaseUrl(String raw) {
+                  String u = raw == null ? "" : raw.trim();
+                  while (u.endsWith("/")) u = u.substring(0, u.length() - 1);
+                  if (!u.isEmpty() && !u.startsWith("http://") && !u.startsWith("https://")) {
+                      u = "http://" + u;
+                  }
+                  return u;
+              }
+
+              List<IptvChannel> loadIptvChannels() {
+                  List<IptvChannel> out = new ArrayList<>();
+                  File f = iptvChannelsFile();
+                  if (!f.exists()) return out;
+                  try (BufferedReader br = new BufferedReader(new FileReader(f))) {
+                      StringBuilder sb = new StringBuilder();
+                      String line;
+                      while ((line = br.readLine()) != null) sb.append(line);
+                      JSONArray arr = new JSONArray(sb.toString());
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject o = arr.getJSONObject(i);
+                          String n = o.optString("name", "Channel " + (i + 1));
+                          String u = o.optString("url", "");
+                          String s = o.optString("source", "M3U");
+                          if (!TextUtils.isEmpty(u)) out.add(new IptvChannel(n, u, s));
+                      }
+                  } catch (Exception ignored) {}
+                  return out;
+              }
+
+              void saveIptvChannels(List<IptvChannel> list) {
+                  try {
+                      JSONArray arr = new JSONArray();
+                      for (IptvChannel c : list) {
+                          JSONObject o = new JSONObject();
+                          o.put("name", c.name);
+                          o.put("url", c.url);
+                          o.put("source", c.source);
+                          arr.put(o);
+                      }
+                      try (BufferedWriter bw = new BufferedWriter(new FileWriter(iptvChannelsFile()))) {
+                          bw.write(arr.toString());
+                      }
+                  } catch (Exception ignored) {}
+              }
+
+              void replaceSourceChannels(String source, List<IptvChannel> newItems) {
+                  List<IptvChannel> existing = loadIptvChannels();
+                  List<IptvChannel> merged = new ArrayList<>();
+                  for (IptvChannel c : existing) {
+                      if (!source.equalsIgnoreCase(c.source)) merged.add(c);
+                  }
+                  merged.addAll(newItems);
+                  saveIptvChannels(merged);
+              }
+
+              String httpGetText(String urlStr) throws Exception {
+                  HttpURLConnection conn = null;
+                  try {
+                      URL url = new URL(urlStr);
+                      conn = (HttpURLConnection) url.openConnection();
+                      conn.setConnectTimeout(9000);
+                      conn.setReadTimeout(12000);
+                      conn.setRequestProperty("User-Agent", "ShashtiTV/50.14");
+                      int code = conn.getResponseCode();
+                      if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
+                      InputStream in = conn.getInputStream();
+                      BufferedReader br = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+                      StringBuilder sb = new StringBuilder();
+                      String line;
+                      while ((line = br.readLine()) != null) sb.append(line).append('\n');
+                      br.close();
+                      return sb.toString();
+                  } finally {
+                      if (conn != null) conn.disconnect();
+                  }
+              }
+
+              List<IptvChannel> parseM3uText(String content, String sourceLabel) {
+                  List<IptvChannel> list = new ArrayList<>();
+                  String pendingTitle = null;
+                  String[] lines = content.split("\\r?\\n");
+                  for (String raw : lines) {
+                      String line = raw.trim();
+                      if (line.isEmpty()) continue;
+                      if (line.startsWith("#EXTINF:")) {
+                          int comma = line.lastIndexOf(',');
+                          pendingTitle = (comma >= 0 && comma + 1 < line.length())
+                              ? line.substring(comma + 1).trim()
+                              : "Channel";
+                      } else if (!line.startsWith("#")) {
+                          String title = !TextUtils.isEmpty(pendingTitle) ? pendingTitle : ("Channel " + (list.size() + 1));
+                          list.add(new IptvChannel(title, line, sourceLabel));
+                          pendingTitle = null;
+                      }
+                  }
+                  return list;
+              }
+
+              void importXtreamAndSave(final String rawHost, final String user, final String pass, final String label) {
+                  final String host = normalizeBaseUrl(rawHost);
+                  if (TextUtils.isEmpty(host) || TextUtils.isEmpty(user) || TextUtils.isEmpty(pass)) {
+                      Toast.makeText(this, "أدخل الرابط واسم المستخدم وكلمة المرور", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  prefs.edit()
+                      .putString(PREF_XT_HOST, host)
+                      .putString(PREF_XT_USER, user)
+                      .putString(PREF_XT_PASS, pass)
+                      .putString(PREF_XT_NAME, label)
+                      .apply();
+
+                  Toast.makeText(this, "جاري جلب قنوات Xtream...", Toast.LENGTH_SHORT).show();
+                  new Thread(() -> {
+                      final List<IptvChannel> parsed = new ArrayList<>();
+                      String err = null;
+                      try {
+                          String apiUrl = host + "/player_api.php?username=" + URLEncoder.encode(user, "UTF-8")
+                              + "&password=" + URLEncoder.encode(pass, "UTF-8")
+                              + "&action=get_live_streams";
+                          String json = httpGetText(apiUrl);
+                          JSONArray arr = new JSONArray(json);
+                          String srcName = TextUtils.isEmpty(label) ? "Xtream" : ("Xtream: " + label);
+                          for (int i = 0; i < arr.length(); i++) {
+                              JSONObject o = arr.getJSONObject(i);
+                              String name = o.optString("name", "Live " + (i + 1));
+                              String streamId = o.optString("stream_id", "");
+                              if (!TextUtils.isEmpty(streamId)) {
+                                  String streamUrl = host + "/live/" + user + "/" + pass + "/" + streamId + ".m3u8";
+                                  parsed.add(new IptvChannel(name, streamUrl, srcName));
+                              }
+                          }
+                      } catch (Exception e) {
+                          err = e.getMessage();
+                      }
+                      final String finalErr = err;
+                      runOnUiThread(() -> {
+                          if (!parsed.isEmpty()) {
+                              replaceSourceChannels("XTREAM", parsed);
+                              Toast.makeText(this, "تم حفظ " + parsed.size() + " قناة Xtream", Toast.LENGTH_LONG).show();
+                          } else {
+                              // حفظ قائمة أساسية حتى لو السيرفر حجب API
+                              List<IptvChannel> fallback = new ArrayList<>();
+                              fallback.add(new IptvChannel((TextUtils.isEmpty(label) ? "Xtream Live" : label), host + "/get.php?username=" + user + "&password=" + pass + "&type=m3u_plus&output=ts", "XTREAM"));
+                              replaceSourceChannels("XTREAM", fallback);
+                              Toast.makeText(this, "تم حفظ بيانات Xtream (تعذر جلب القائمة: " + (finalErr == null ? "" : finalErr) + ")", Toast.LENGTH_LONG).show();
+                          }
+                      });
+                  }).start();
+              }
+
+              void importM3uUrlAndSave(final String rawUrl, final String label) {
+                  final String url = normalizeBaseUrl(rawUrl);
+                  if (TextUtils.isEmpty(url)) {
+                      Toast.makeText(this, "أدخل رابط M3U", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  prefs.edit().putString(PREF_M3U_URL, url).putString(PREF_M3U_NAME, label).apply();
+                  Toast.makeText(this, "جاري تحميل ملف M3U...", Toast.LENGTH_SHORT).show();
+                  new Thread(() -> {
+                      List<IptvChannel> parsed = new ArrayList<>();
+                      String err = null;
+                      try {
+                          String text = httpGetText(url);
+                          parsed = parseM3uText(text, "M3U");
+                      } catch (Exception e) {
+                          err = e.getMessage();
+                      }
+                      final List<IptvChannel> finalList = parsed;
+                      final String finalErr = err;
+                      runOnUiThread(() -> {
+                          if (!finalList.isEmpty()) {
+                              replaceSourceChannels("M3U", finalList);
+                              Toast.makeText(this, "تم حفظ " + finalList.size() + " قناة M3U", Toast.LENGTH_LONG).show();
+                          } else {
+                              List<IptvChannel> fallback = new ArrayList<>();
+                              fallback.add(new IptvChannel(TextUtils.isEmpty(label) ? "M3U Playlist" : label, url, "M3U"));
+                              replaceSourceChannels("M3U", fallback);
+                              Toast.makeText(this, "تم حفظ رابط M3U (" + (finalErr == null ? "0 قناة" : finalErr) + ")", Toast.LENGTH_LONG).show();
+                          }
+                      });
+                  }).start();
+              }
+
+              void importM3uUriAndSave(final Uri uri) {
+                  new Thread(() -> {
+                      List<IptvChannel> parsed = new ArrayList<>();
+                      try (BufferedReader br = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri), "UTF-8"))) {
+                          StringBuilder sb = new StringBuilder();
+                          String line;
+                          while ((line = br.readLine()) != null) sb.append(line).append('\n');
+                          parsed = parseM3uText(sb.toString(), "M3U");
+                      } catch (Exception ignored) {}
+                      final List<IptvChannel> finalList = parsed;
+                      runOnUiThread(() -> {
+                          if (!finalList.isEmpty()) {
+                              replaceSourceChannels("M3U", finalList);
+                              Toast.makeText(this, "تم استيراد " + finalList.size() + " قناة من ملف M3U", Toast.LENGTH_LONG).show();
+                          } else {
+                              Toast.makeText(this, "لم يتم العثور على قنوات داخل الملف", Toast.LENGTH_SHORT).show();
+                          }
+                      });
+                  }).start();
+              }
+
+              void saveStalkerPortal(final String rawUrl, final String mac, final String label) {
+                  final String url = normalizeBaseUrl(rawUrl);
+                  if (TextUtils.isEmpty(url) || TextUtils.isEmpty(mac)) {
+                      Toast.makeText(this, "أدخل رابط Stalker وعنوان MAC", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  prefs.edit()
+                      .putString(PREF_ST_URL, url)
+                      .putString(PREF_ST_MAC, mac.trim().toUpperCase(Locale.ROOT))
+                      .putString(PREF_ST_NAME, label)
+                      .apply();
+                  List<IptvChannel> items = new ArrayList<>();
+                  items.add(new IptvChannel((TextUtils.isEmpty(label) ? "Stalker Portal" : label) + " [" + mac.trim().toUpperCase(Locale.ROOT) + "]", url + "?mac=" + mac.trim().toUpperCase(Locale.ROOT), "STALKER"));
+                  replaceSourceChannels("STALKER", items);
+                  Toast.makeText(this, "تم حفظ بورتال Stalker", Toast.LENGTH_SHORT).show();
+              }
+
+              void openInstallIptvMenu() {
+                  final Dialog dlg = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+                  FrameLayout backdrop = new FrameLayout(this);
+                  backdrop.setBackgroundColor(0x8804070D);
+                  if (isRtlLang()) backdrop.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+                  LinearLayout panel = box(true, false);
+                  panel.setPadding(dp(22), dp(18), dp(22), dp(18));
+                  panel.setBackground(appleGlassPanelDrawable());
+                  int dm = getResources().getDisplayMetrics().widthPixels;
+                  int panelW = Math.min(dp(760), (int) (dm * 0.78f));
+                  backdrop.addView(panel, new FrameLayout.LayoutParams(panelW, (int) (getResources().getDisplayMetrics().heightPixels * 0.84f), Gravity.CENTER));
+
+                  panel.addView(text("التثبيت - إضافة قوائم IPTV", 21, Color.WHITE, true));
+                  int savedCount = loadIptvChannels().size();
+                  TextView sub = text("القنوات المحفوظة حالياً: " + savedCount + " • بعد الحفظ شغّلها من خيار (القنوات)", 12, 0xFFCBD5E1, false);
+                  sub.setPadding(0, dp(3), 0, dp(12));
+                  panel.addView(sub);
+
+                  ScrollView scroll = new ScrollView(this);
+                  LinearLayout list = box(true, false);
+                  scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
+
+                  View rXt = appleGlassRow("إضافة أكواد Xtream Codes", prefs.getString(PREF_XT_HOST, "غير مضاف"), () -> openXtreamDialog(sub));
+                  View rM3uUrl = appleGlassRow("إضافة ملف / رابط M3U", prefs.getString(PREF_M3U_URL, "غير مضاف"), () -> openM3uDialog(sub));
+                  View rSt = appleGlassRow("إضافة بورتال Stalker (MAC)", prefs.getString(PREF_ST_MAC, "غير مضاف"), () -> openStalkerDialog(sub));
+                  View rOpenCh = appleGlassRow("فتح القنوات المحفوظة الآن", String.valueOf(loadIptvChannels().size()), () -> { dlg.dismiss(); openSavedChannelsDialog("ALL"); });
+                  View rGlide = appleGlassRow("إعدادات Glide / هوائي DVB", resolveGlidePackage(), () -> { dlg.dismiss(); openGlideActionConfigDialog(); });
+                  View rClear = appleGlassRow("مسح جميع قوائم IPTV المحفوظة", "", () -> {
+                      if (iptvChannelsFile().exists()) iptvChannelsFile().delete();
+                      sub.setText("القنوات المحفوظة حالياً: 0 • بعد الحفظ شغّلها من خيار (القنوات)");
+                      Toast.makeText(this, "تم مسح القوائم", Toast.LENGTH_SHORT).show();
+                  });
+
+                  for (View v : new View[] { rXt, rM3uUrl, rSt, rOpenCh, rGlide, rClear }) {
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                      lp.bottomMargin = dp(8);
+                      list.addView(v, lp);
+                  }
+                  panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  View closeBtn = appleGlassRow(tr("close"), "BACK", dlg::dismiss);
+                  LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+                  clp.topMargin = dp(10);
+                  panel.addView(closeBtn, clp);
+
+                  dlg.setContentView(backdrop);
+                  dlg.show();
+                  forceEntrance(panel, 0f, 0.94f, 0L, 200L);
+                  rXt.requestFocus();
+              }
+
+              void openXtreamDialog(final TextView statusTv) {
+                  LinearLayout form = box(true, false);
+                  form.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+                  final EditText nameEt = new EditText(this);
+                  nameEt.setHint("اسم القائمة (اختياري)");
+                  nameEt.setText(prefs.getString(PREF_XT_NAME, ""));
+                  form.addView(nameEt);
+
+                  final EditText hostEt = new EditText(this);
+                  hostEt.setHint("Host / URL (مثال: http://line.example.com:8080)");
+                  hostEt.setText(prefs.getString(PREF_XT_HOST, ""));
+                  form.addView(hostEt);
+
+                  final EditText userEt = new EditText(this);
+                  userEt.setHint("Username");
+                  userEt.setText(prefs.getString(PREF_XT_USER, ""));
+                  form.addView(userEt);
+
+                  final EditText passEt = new EditText(this);
+                  passEt.setHint("Password");
+                  passEt.setText(prefs.getString(PREF_XT_PASS, ""));
+                  form.addView(passEt);
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("Xtream Codes")
+                      .setView(form)
+                      .setPositiveButton(tr("save"), (d, w) -> {
+                          importXtreamAndSave(
+                              hostEt.getText().toString(),
+                              userEt.getText().toString(),
+                              passEt.getText().toString(),
+                              nameEt.getText().toString()
+                          );
+                          if (statusTv != null) statusTv.postDelayed(() -> statusTv.setText("القنوات المحفوظة حالياً: " + loadIptvChannels().size()), 1200L);
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
+              void openM3uDialog(final TextView statusTv) {
+                  LinearLayout form = box(true, false);
+                  form.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+                  final EditText nameEt = new EditText(this);
+                  nameEt.setHint("اسم القائمة (اختياري)");
+                  nameEt.setText(prefs.getString(PREF_M3U_NAME, ""));
+                  form.addView(nameEt);
+
+                  final EditText urlEt = new EditText(this);
+                  urlEt.setHint("رابط M3U / M3U8");
+                  urlEt.setText(prefs.getString(PREF_M3U_URL, ""));
+                  form.addView(urlEt);
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("ملف / رابط M3U")
+                      .setView(form)
+                      .setPositiveButton(tr("save"), (d, w) -> {
+                          importM3uUrlAndSave(urlEt.getText().toString(), nameEt.getText().toString());
+                          if (statusTv != null) statusTv.postDelayed(() -> statusTv.setText("القنوات المحفوظة حالياً: " + loadIptvChannels().size()), 1200L);
+                      })
+                      .setNeutralButton("اختيار ملف من الجهاز", (d, w) -> {
+                          Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                          i.setType("*/*");
+                          i.addCategory(Intent.CATEGORY_OPENABLE);
+                          try { startActivityForResult(Intent.createChooser(i, "اختر ملف M3U"), REQ_PICK_M3U); }
+                          catch (Exception e) { Toast.makeText(this, tr("cant_open"), Toast.LENGTH_SHORT).show(); }
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
+              void openStalkerDialog(final TextView statusTv) {
+                  LinearLayout form = box(true, false);
+                  form.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+                  final EditText nameEt = new EditText(this);
+                  nameEt.setHint("اسم البورتال (اختياري)");
+                  nameEt.setText(prefs.getString(PREF_ST_NAME, ""));
+                  form.addView(nameEt);
+
+                  final EditText urlEt = new EditText(this);
+                  urlEt.setHint("Portal URL (مثال: http://portal.example.com/c/)");
+                  urlEt.setText(prefs.getString(PREF_ST_URL, ""));
+                  form.addView(urlEt);
+
+                  final EditText macEt = new EditText(this);
+                  macEt.setHint("MAC Address (مثال: 00:1A:79:XX:XX:XX)");
+                  macEt.setText(prefs.getString(PREF_ST_MAC, ""));
+                  form.addView(macEt);
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("Stalker Portal")
+                      .setView(form)
+                      .setPositiveButton(tr("save"), (d, w) -> {
+                          saveStalkerPortal(urlEt.getText().toString(), macEt.getText().toString(), nameEt.getText().toString());
+                          if (statusTv != null) statusTv.setText("القنوات المحفوظة حالياً: " + loadIptvChannels().size());
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
+              void playIptvChannel(IptvChannel ch) {
+                  if (ch == null || TextUtils.isEmpty(ch.url)) return;
+                  Intent intent = new Intent(Intent.ACTION_VIEW);
+                  intent.setDataAndType(Uri.parse(ch.url), "video/*");
+                  intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  try {
+                      startActivity(intent);
+                  } catch (Exception e) {
+                      try {
+                          Intent u = new Intent(Intent.ACTION_VIEW, Uri.parse(ch.url));
+                          u.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(u);
+                      } catch (Exception ex) {
+                          Toast.makeText(this, "لا يوجد مشغّل يدعم الرابط", Toast.LENGTH_SHORT).show();
+                      }
+                  }
+              }
+
+              void openSavedChannelsDialog(final String filterSource) {
+                  List<IptvChannel> all = loadIptvChannels();
+                  final List<IptvChannel> filtered = new ArrayList<>();
+                  for (IptvChannel c : all) {
+                      if ("ALL".equals(filterSource) || c.source.toUpperCase(Locale.ROOT).startsWith(filterSource)) {
+                          filtered.add(c);
+                      }
+                  }
+                  if (filtered.isEmpty()) {
+                      new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                          .setTitle("القنوات")
+                          .setMessage("لا توجد قنوات محفوظة بعد. أضف Xtream أو M3U أو Stalker من خيار التثبيت.")
+                          .setPositiveButton("إضافة الآن", (d, w) -> openInstallIptvMenu())
+                          .setNeutralButton("فتح Glide", (d, w) -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر")))
+                          .setNegativeButton(tr("close"), null)
+                          .show();
+                      return;
+                  }
+
+                  String[] labels = new String[filtered.size()];
+                  for (int i = 0; i < filtered.size(); i++) {
+                      IptvChannel c = filtered.get(i);
+                      labels[i] = "[" + c.source + "]  " + c.name;
+                  }
+
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("القنوات المحفوظة (" + filtered.size() + ")")
+                      .setItems(labels, (d, which) -> playIptvChannel(filtered.get(which)))
+                      .setNeutralButton("إدارة / إضافة", (d, w) -> openInstallIptvMenu())
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
               void openGlideActionConfigDialog() {
                   final String[] keys = { "install", "channel_editor", "settings", "dvb_s2", "network" };
                   final String[] labels = {
@@ -878,7 +1333,7 @@ jobs:
 
               void openDeviceInfoDialog() {
                   android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                  String info = "النسخة: 50.13-GLIDE-FEATURES-FULL\n"
+                  String info = "النسخة: 50.14-IPTV-XTREAM-M3U-STALKER\n"
                       + "الدقة: " + dm.widthPixels + "x" + dm.heightPixels + "\n"
                       + "Glide: " + (isGlideInstalled() ? "مثبت (com.tosmart.glide)" : "غير مثبت");
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
@@ -1035,6 +1490,8 @@ jobs:
                           Toast.makeText(this, tr("poster_saved"), Toast.LENGTH_SHORT).show();
                           recreate();
                       }
+                  } else if (requestCode == REQ_PICK_M3U) {
+                      importM3uUriAndSave(uri);
                   }
               }
 
@@ -2093,6 +2550,7 @@ jobs:
 
                   View[] rows = new View[] {
                       rLang,
+                      appleGlassRow("قوائم IPTV (Xtream / M3U / Stalker)", String.valueOf(loadIptvChannels().size()), this::openInstallIptvMenu),
                       appleGlassRow(tr("other"), "Glide", this::openGlideActionConfigDialog),
                       appleGlassRow("اختبار فتح Glide", resolveGlidePackage(), this::openGlideTestDialog),
                       appleGlassRow(tr("splash_toggle"), showWelcomeSplash() ? tr("on") : tr("off"), () -> {
@@ -2409,13 +2867,13 @@ jobs:
 
                   add(appsRow, iconeTile(tr("market"), "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, this::store), 1.18f, 3);
                   add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, this::youtube), 1.18f, 3);
-                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))), 1.18f, 3);
+                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> openSavedChannelsDialog("ALL")), 1.18f, 3);
                   page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.62f));
 
                   page.addView(text("DVB", 15, 0xFFE2E8F0, false));
                   LinearLayout dvbRow = box(false, false);
                   add(dvbRow, iconeTile(tr("settings"), "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))), 1.15f, 3);
-                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> openSavedChannelsDialog("ALL")), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("scrambled"), "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("dvb_s2", this::launchGlide)), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("transfer_data"), "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("sw_update"), "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, this::requestOpenLauncherSettingsGuarded), 1.15f, 3);
@@ -2619,9 +3077,9 @@ jobs:
 
                   LinearLayout center = box(false, false);
                   LinearLayout leftCol = box(true, false);
-                  View installBtn = classicSideBtn(tr("install"), classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, () -> launchGlideAction("install", this::launchGlide));
+                  View installBtn = classicSideBtn(tr("install"), classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, this::openInstallIptvMenu);
                   add(leftCol, installBtn, 1f, 5);
-                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> openSavedChannelsDialog("ALL")), 1f, 5);
                   add(leftCol, classicSideBtn(tr("dvb_setting"), classicSideIcon(2), 0xFFF39C12, 0xFFD68910, () -> launchGlideAction("dvb_s2", this::launchGlide)), 1f, 5);
                   add(leftCol, classicSideBtn(tr("other"), classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, this::openGlideActionConfigDialog), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
@@ -2926,8 +3384,8 @@ jobs:
                   LinearLayout side = box(true, false);
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
-                      sideItem(tr("install"), "⚙", 0xFF4CAF50, () -> launchGlideAction("install", this::launchGlide)),
-                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر"))),
+                      sideItem(tr("install"), "⚙", 0xFF4CAF50, this::openInstallIptvMenu),
+                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> openSavedChannelsDialog("ALL")),
                       sideItem(tr("settings"), "⚒", 0xFF00ACC1, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))),
                       sideItem(tr("dvb_s2"), "📡", 0xFF1E88E5, () -> launchGlideAction("dvb_s2", this::launchGlide)),
                       sideItem(tr("launcher"), "🎛", 0xFF7E57C2, this::requestOpenLauncherSettingsGuarded),
