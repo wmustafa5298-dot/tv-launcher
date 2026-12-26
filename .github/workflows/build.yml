@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 74; versionName '50.24-LIBVLC-SDK36' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 75; versionName '50.25-LAYOUT-INFOBAR' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -464,6 +464,7 @@ jobs:
           import android.graphics.*;
           import android.graphics.drawable.*;
           import android.net.Uri;
+          import android.net.TrafficStats;
           import android.os.*;
           import android.provider.Settings;
           import android.text.Html;
@@ -1450,32 +1451,110 @@ jobs:
                   }
               }
 
-              void openInternalFullscreen(final String url, final String title) {
+              void openInternalFullscreen(final List<IptvChannel> list, int startIdx) {
+                  if (list == null || list.isEmpty()) return;
+                  final int[] cur = { Math.max(0, Math.min(list.size() - 1, startIdx)) };
                   final Dialog fd = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                  final Handler h = new Handler(Looper.getMainLooper());
+
                   FrameLayout f = new FrameLayout(this);
                   f.setBackgroundColor(Color.BLACK);
                   final VLCVideoLayout vl = new VLCVideoLayout(this);
                   f.addView(vl, new FrameLayout.LayoutParams(-1, -1));
-                  TextView t = text(title, 18, Color.WHITE, true);
-                  t.setPadding(dp(20), dp(10), dp(20), dp(10));
-                  t.setBackgroundColor(0x99000000);
-                  f.addView(t, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-                  TextView hint = text("BACK للخروج من ملء الشاشة", 12, 0xFFCBD5E1, false);
-                  hint.setPadding(dp(20), dp(6), dp(20), dp(6));
-                  f.addView(hint, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START));
+
+                  final LinearLayout bar = new LinearLayout(this);
+                  bar.setOrientation(LinearLayout.VERTICAL);
+                  bar.setPadding(dp(28), dp(12), dp(28), dp(14));
+                  bar.setBackgroundColor(0xE6111827);
+
+                  LinearLayout top = new LinearLayout(this);
+                  top.setOrientation(LinearLayout.HORIZONTAL);
+                  top.setGravity(Gravity.CENTER_VERTICAL);
+                  final TextView numTv = text("", 26, 0xFFFACC15, true);
+                  numTv.setPadding(0, 0, dp(18), 0);
+                  top.addView(numTv);
+                  final TextView nameTv = text("", 22, 0xFF4ADE80, true);
+                  nameTv.setSingleLine();
+                  top.addView(nameTv, new LinearLayout.LayoutParams(0, -2, 1f));
+                  final TextView srcTv = text("", 13, Color.WHITE, false);
+                  srcTv.setBackgroundColor(0x55334155);
+                  srcTv.setPadding(dp(10), dp(4), dp(10), dp(4));
+                  top.addView(srcTv);
+                  bar.addView(top, new LinearLayout.LayoutParams(-1, -2));
+
+                  final TextView infoTv = text("", 14, 0xFF94A3B8, false);
+                  infoTv.setPadding(0, dp(8), 0, 0);
+                  bar.addView(infoTv);
+                  bar.addView(text("▲/▼ تغيير القناة   •   OK إظهار المعلومات   •   BACK خروج", 12, 0xFF64748B, false));
+
+                  f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+                  TextView live = text("● LIVE", 14, Color.WHITE, true);
+                  live.setBackgroundColor(0xDDDC2626);
+                  live.setPadding(dp(12), dp(4), dp(12), dp(4));
+                  FrameLayout.LayoutParams liveLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+                  liveLp.setMargins(dp(24), dp(20), dp(24), 0);
+                  f.addView(live, liveLp);
+
                   fd.setContentView(f);
-                  fd.setOnKeyListener((d, k, e) -> {
-                      if (k == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) { fd.dismiss(); return true; }
+
+                  final Runnable hide = () -> bar.setVisibility(View.GONE);
+                  final Runnable showBar = () -> {
+                      bar.setVisibility(View.VISIBLE);
+                      h.removeCallbacks(hide);
+                      h.postDelayed(hide, 5000L);
+                  };
+                  final Runnable play = () -> {
+                      IptvChannel ch = list.get(cur[0]);
+                      numTv.setText(String.format(Locale.US, "%03d", cur[0] + 1));
+                      nameTv.setText(ch.name);
+                      srcTv.setText(ch.source);
+                      showBar.run();
+                      try {
+                          vlcAttach(vl);
+                          vlcPlay(ch.url);
+                      } catch (Exception e) {
+                          Toast.makeText(MainActivity.this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show();
+                      }
+                  };
+
+                  final long[] lastRx = { TrafficStats.getTotalRxBytes() };
+                  final long[] lastT = { SystemClock.elapsedRealtime() };
+                  final Runnable tick = new Runnable() {
+                      @Override public void run() {
+                          if (!fd.isShowing()) return;
+                          long rx = TrafficStats.getTotalRxBytes();
+                          long t = SystemClock.elapsedRealtime();
+                          long dt = Math.max(1L, t - lastT[0]);
+                          String sp = (rx < 0 || lastRx[0] < 0) ? "--" : ((rx - lastRx[0]) * 1000L / dt / 1024L) + " KB/s";
+                          lastRx[0] = rx; lastT[0] = t;
+                          infoTv.setText("⬇ " + sp + "   •   " + new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
+                          h.postDelayed(this, 1000L);
+                      }
+                  };
+
+                  fd.setOnKeyListener((d, k, ev) -> {
+                      if (ev.getAction() == KeyEvent.ACTION_UP && k == KeyEvent.KEYCODE_BACK) { fd.dismiss(); return true; }
+                      if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
+                      int n = list.size();
+                      if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_CHANNEL_UP) {
+                          cur[0] = (cur[0] - 1 + n) % n; play.run(); return true;
+                      }
+                      if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN) {
+                          cur[0] = (cur[0] + 1) % n; play.run(); return true;
+                      }
+                      if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
+                          || k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU) {
+                          if (bar.getVisibility() == View.VISIBLE) { h.removeCallbacks(hide); hide.run(); }
+                          else showBar.run();
+                          return true;
+                      }
                       return false;
                   });
-                  fd.setOnDismissListener(d -> vlcStopAndDetach());
+                  fd.setOnDismissListener(d -> { h.removeCallbacksAndMessages(null); vlcStopAndDetach(); });
                   fd.show();
-                  try {
-                      vlcAttach(vl);
-                      vlcPlay(url);
-                  } catch (Exception e) {
-                      Toast.makeText(this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show();
-                  }
+                  play.run();
+                  h.post(tick);
               }
 
               void openSavedChannelsDialog(final String filterSource) {
@@ -1575,6 +1654,8 @@ jobs:
                   midCol.addView(text("Channel Tools", 14, 0xFF38BDF8, true));
 
                   final VLCVideoLayout previewView = new VLCVideoLayout(this);
+                  final TextView panelInfo = text("---", 16, Color.WHITE, true);
+                  final TextView panelSpeed = text("⬇ --", 14, 0xFF38BDF8, true);
 
                   final BaseAdapter chAdapter = new BaseAdapter() {
                       @Override public int getCount() { return filtered.size(); }
@@ -1616,6 +1697,20 @@ jobs:
                   };
 
                   final Handler rgbHandler = new Handler(Looper.getMainLooper());
+                  final long[] pRx = { TrafficStats.getTotalRxBytes() };
+                  final long[] pT = { SystemClock.elapsedRealtime() };
+                  final Runnable panelSpeedTick = new Runnable() {
+                      @Override public void run() {
+                          if (!dlg.isShowing()) return;
+                          long rx = TrafficStats.getTotalRxBytes();
+                          long t = SystemClock.elapsedRealtime();
+                          long dt = Math.max(1L, t - pT[0]);
+                          String sp = (rx < 0 || pRx[0] < 0) ? "--" : ((rx - pRx[0]) * 1000L / dt / 1024L) + " KB/s";
+                          pRx[0] = rx; pT[0] = t;
+                          panelSpeed.setText("⬇ " + sp);
+                          rgbHandler.postDelayed(this, 1000L);
+                      }
+                  };
                   final Runnable rgbTick = new Runnable() {
                       @Override public void run() {
                           if (!dlg.isShowing()) return;
@@ -1633,6 +1728,7 @@ jobs:
                           try {
                               vlcAttach(previewView);
                               vlcPlay(ch.url);
+                              panelInfo.setText(String.format(Locale.US, "%03d   %s", selectedIdxRef[0] + 1, ch.name));
                           } catch (Exception e) {
                               Toast.makeText(MainActivity.this, "خطأ في تشغيل القناة", Toast.LENGTH_SHORT).show();
                           }
@@ -1651,7 +1747,7 @@ jobs:
                       if (prefs.getBoolean("use_external_player", true)) {
                           playIptvChannelListFullscreen(filtered, idx);
                       } else {
-                          openInternalFullscreen(ch.url, ch.name);
+                          openInternalFullscreen(filtered, idx);
                       }
                   };
 
@@ -1709,7 +1805,14 @@ jobs:
                   LinearLayout rightCol = box(true, false);
                   rightCol.setBackgroundColor(0xD9090C14);
                   rightCol.setPadding(dp(10), dp(10), dp(10), dp(10));
-                  rightCol.addView(previewView, new LinearLayout.LayoutParams(-1, -1));
+                  rightCol.addView(previewView, new LinearLayout.LayoutParams(-1, dp(270)));
+                  LinearLayout infoCard = box(true, false);
+                  infoCard.setPadding(dp(14), dp(12), dp(14), dp(12));
+                  infoCard.setBackgroundColor(0xE6111827);
+                  infoCard.addView(text("معلومات القناة", 12, 0xFF94A3B8, false));
+                  infoCard.addView(panelInfo);
+                  infoCard.addView(panelSpeed);
+                  rightCol.addView(infoCard, new LinearLayout.LayoutParams(-1, 0, 1f));
                   cols.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1.0f));
 
                   page.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1769,12 +1872,14 @@ jobs:
                   rebuildList.run();
                   dlg.setOnDismissListener(d -> {
                       rgbHandler.removeCallbacks(rgbTick);
+                      rgbHandler.removeCallbacks(panelSpeedTick);
                       pendingChannelTemplateRefresh = null;
                       vlcStopAndDetach();
                   });
                   dlg.setContentView(root);
                   dlg.show();
                   rgbHandler.postDelayed(rgbTick, 80L);
+                  rgbHandler.postDelayed(panelSpeedTick, 1000L);
                   lv.requestFocus();
               }
 
