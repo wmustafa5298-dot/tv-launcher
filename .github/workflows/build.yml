@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 81; versionName '50.31-SEPARATE-PANEL-PLAYER' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 82; versionName '50.32-CATEGORIES-NUMBER-SEARCH' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -492,9 +492,13 @@ jobs:
           public class MainActivity extends Activity {
               static class App { String pkg, name; Drawable icon; Intent intent; }
               static class IptvChannel {
-                  String name, url, source;
+                  String name, url, source, group = "";
                   IptvChannel(String name, String url, String source) {
                       this.name = name; this.url = url; this.source = source;
+                  }
+                  IptvChannel(String name, String url, String source, String group) {
+                      this(name, url, source);
+                      this.group = group == null ? "" : group;
                   }
               }
 
@@ -1030,7 +1034,11 @@ jobs:
                           String n = o.optString("name", "Channel " + (i + 1));
                           String u = o.optString("url", "");
                           String s = o.optString("source", "M3U");
-                          if (!TextUtils.isEmpty(u)) out.add(new IptvChannel(n, u, s));
+                          if (!TextUtils.isEmpty(u)) {
+                              IptvChannel ic = new IptvChannel(n, u, s);
+                              ic.group = o.optString("group", "");
+                              out.add(ic);
+                          }
                       }
                   } catch (Exception ignored) {}
                   return out;
@@ -1044,6 +1052,7 @@ jobs:
                           o.put("name", c.name);
                           o.put("url", c.url);
                           o.put("source", c.source);
+                          o.put("group", c.group);
                           arr.put(o);
                       }
                       try (BufferedWriter bw = new BufferedWriter(new FileWriter(iptvChannelsFile()))) {
@@ -1087,18 +1096,22 @@ jobs:
               List<IptvChannel> parseM3uText(String content, String sourceLabel) {
                   List<IptvChannel> list = new ArrayList<>();
                   String pendingTitle = null;
+                  String pendingGroup = "";
                   String[] lines = content.split("\\r?\\n");
                   for (String raw : lines) {
                       String line = raw.trim();
                       if (line.isEmpty()) continue;
                       if (line.startsWith("#EXTINF:")) {
+                          java.util.regex.Matcher gm = java.util.regex.Pattern.compile("group-title=\"([^\"]*)\"").matcher(line);
+                          pendingGroup = gm.find() ? gm.group(1) : "";
                           int comma = line.lastIndexOf(',');
                           pendingTitle = (comma >= 0 && comma + 1 < line.length())
                               ? line.substring(comma + 1).trim()
                               : "Channel";
                       } else if (!line.startsWith("#")) {
                           String title = !TextUtils.isEmpty(pendingTitle) ? pendingTitle : ("Channel " + (list.size() + 1));
-                          list.add(new IptvChannel(title, line, sourceLabel));
+                          IptvChannel ic = new IptvChannel(title, line, sourceLabel, pendingGroup);
+                          list.add(ic);
                           pendingTitle = null;
                       }
                   }
@@ -1127,6 +1140,16 @@ jobs:
                               + "&password=" + URLEncoder.encode(pass, "UTF-8")
                               + "&action=get_live_streams";
                           String json = httpGetText(apiUrl);
+                          java.util.Map<String, String> catMap = new HashMap<>();
+                          try {
+                              String catUrl = host + "/player_api.php?username=" + URLEncoder.encode(user, "UTF-8")
+                                  + "&password=" + URLEncoder.encode(pass, "UTF-8") + "&action=get_live_categories";
+                              JSONArray carr = new JSONArray(httpGetText(catUrl));
+                              for (int ci = 0; ci < carr.length(); ci++) {
+                                  JSONObject co = carr.getJSONObject(ci);
+                                  catMap.put(co.optString("category_id", ""), co.optString("category_name", ""));
+                              }
+                          } catch (Exception ignored) {}
                           JSONArray arr = new JSONArray(json);
                           String srcName = TextUtils.isEmpty(label) ? "Xtream" : ("Xtream: " + label);
                           for (int i = 0; i < arr.length(); i++) {
@@ -1135,7 +1158,7 @@ jobs:
                               String streamId = o.optString("stream_id", "");
                               if (!TextUtils.isEmpty(streamId)) {
                                   String streamUrl = host + "/live/" + user + "/" + pass + "/" + streamId + ".m3u8";
-                                  parsed.add(new IptvChannel(name, streamUrl, srcName));
+                                  parsed.add(new IptvChannel(name, streamUrl, srcName, catMap.get(o.optString("category_id", ""))));
                               }
                           }
                       } catch (Exception e) {
@@ -1510,7 +1533,7 @@ jobs:
                   infoTv.setPadding(dp(14), dp(6), dp(14), dp(6));
                   bar.addView(infoTv, new LinearLayout.LayoutParams(-1, -2));
 
-                  bar.addView(text("▲/▼ تغيير القناة   •   OK قائمة القنوات   •   INFO إخفاء الشريط   •   BACK خروج", 12, 0xFF64748B, false));
+                  bar.addView(text("▲/▼ تغيير القناة   •   0-9 رقم القناة   •   OK قائمة القنوات   •   BACK خروج", 12, 0xFF64748B, false));
 
                   f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
@@ -1559,6 +1582,27 @@ jobs:
                       }
                   };
 
+                  final StringBuilder numBuf = new StringBuilder();
+                  final TextView numberTv = text("", 56, Color.WHITE, true);
+                  numberTv.setBackgroundColor(0xCC000000);
+                  numberTv.setPadding(dp(28), dp(10), dp(28), dp(10));
+                  numberTv.setVisibility(View.GONE);
+                  FrameLayout.LayoutParams numLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+                  numLp.setMargins(dp(24), dp(20), 0, 0);
+                  f.addView(numberTv, numLp);
+                  final Runnable numCommit = () -> {
+                      if (numBuf.length() == 0) return;
+                      int target = Integer.parseInt(numBuf.toString()) - 1;
+                      numBuf.setLength(0);
+                      numberTv.setVisibility(View.GONE);
+                      if (target >= 0 && target < list.size()) {
+                          cur[0] = target;
+                          play.run();
+                      } else {
+                          Toast.makeText(MainActivity.this, "القناة غير موجودة", Toast.LENGTH_SHORT).show();
+                      }
+                  };
+
                   fd.setOnKeyListener((d, k, ev) -> {
                       if (ev.getAction() == KeyEvent.ACTION_UP && k == KeyEvent.KEYCODE_BACK) { fd.dismiss(); return true; }
                       if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
@@ -1574,6 +1618,14 @@ jobs:
                           openedFromFullscreen = true;
                           fd.dismiss();
                           openSavedChannelsDialog("ALL");
+                          return true;
+                      }
+                      if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) {
+                          if (numBuf.length() < 4) numBuf.append(k - KeyEvent.KEYCODE_0);
+                          numberTv.setText(numBuf.toString());
+                          numberTv.setVisibility(View.VISIBLE);
+                          h.removeCallbacks(numCommit);
+                          h.postDelayed(numCommit, 1500L);
                           return true;
                       }
                       if (k == KeyEvent.KEYCODE_INFO) {
@@ -1801,6 +1853,8 @@ jobs:
                       }
                   };
 
+                  final boolean[] catActive = { false };
+                  final List<IptvChannel> fullView = new ArrayList<>(filtered);
                   Button playBtn = new Button(this);
                   playBtn.setText("Play Fullscreen");
                   playBtn.setOnClickListener(v -> openSelectedFullscreen.run());
@@ -1809,6 +1863,7 @@ jobs:
                   Button moveUpBtn = new Button(this);
                   moveUpBtn.setText("Move Up");
                   moveUpBtn.setOnClickListener(v -> {
+                      if (catActive[0]) { Toast.makeText(MainActivity.this, "ارجع إلى (الكل) للتعديل", Toast.LENGTH_SHORT).show(); return; }
                       int idx = selectedIdxRef[0];
                       if (idx > 0 && idx < filtered.size()) {
                           Collections.swap(filtered, idx, idx - 1);
@@ -1823,6 +1878,7 @@ jobs:
                   Button moveDownBtn = new Button(this);
                   moveDownBtn.setText("Move Down");
                   moveDownBtn.setOnClickListener(v -> {
+                      if (catActive[0]) { Toast.makeText(MainActivity.this, "ارجع إلى (الكل) للتعديل", Toast.LENGTH_SHORT).show(); return; }
                       int idx = selectedIdxRef[0];
                       if (idx >= 0 && idx < filtered.size() - 1) {
                           Collections.swap(filtered, idx, idx + 1);
@@ -1837,6 +1893,7 @@ jobs:
                   Button delBtn = new Button(this);
                   delBtn.setText("Delete Service");
                   delBtn.setOnClickListener(v -> {
+                      if (catActive[0]) { Toast.makeText(MainActivity.this, "ارجع إلى (الكل) للتعديل", Toast.LENGTH_SHORT).show(); return; }
                       int idx = selectedIdxRef[0];
                       if (idx >= 0 && idx < filtered.size()) {
                           filtered.remove(idx);
@@ -1849,6 +1906,52 @@ jobs:
                       }
                   });
                   midCol.addView(delBtn);
+
+                  midCol.addView(text("تصنيفات السيرفر", 13, 0xFF38BDF8, true));
+                  final LinearLayout catBox = new LinearLayout(this);
+                  catBox.setOrientation(LinearLayout.VERTICAL);
+                  ScrollView catScroll = new ScrollView(this);
+                  catScroll.addView(catBox);
+                  midCol.addView(catScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  final List<String> groupNames = new ArrayList<>();
+                  for (IptvChannel c : fullView) {
+                      String g = TextUtils.isEmpty(c.group) ? "غير مصنّف" : c.group;
+                      if (!groupNames.contains(g)) groupNames.add(g);
+                  }
+                  Button allCatBtn = new Button(this);
+                  allCatBtn.setText("الكل (" + fullView.size() + ")");
+                  allCatBtn.setOnClickListener(v -> {
+                      catActive[0] = false;
+                      filtered.clear();
+                      filtered.addAll(fullView);
+                      selectedIdxRef[0] = 0;
+                      selectedUrlRef[0] = filtered.isEmpty() ? "" : filtered.get(0).url;
+                      rebuildList.run();
+                  });
+                  catBox.addView(allCatBtn);
+                  for (String gName : groupNames) {
+                      final String gg = gName;
+                      int cnt = 0;
+                      for (IptvChannel c : fullView) {
+                          String g = TextUtils.isEmpty(c.group) ? "غير مصنّف" : c.group;
+                          if (gg.equals(g)) cnt++;
+                      }
+                      Button catBtn = new Button(this);
+                      catBtn.setText(gg + " (" + cnt + ")");
+                      catBtn.setOnClickListener(v -> {
+                          catActive[0] = true;
+                          filtered.clear();
+                          for (IptvChannel c : fullView) {
+                              String g = TextUtils.isEmpty(c.group) ? "غير مصنّف" : c.group;
+                              if (gg.equals(g)) filtered.add(c);
+                          }
+                          selectedIdxRef[0] = 0;
+                          selectedUrlRef[0] = filtered.isEmpty() ? "" : filtered.get(0).url;
+                          rebuildList.run();
+                      });
+                      catBox.addView(catBtn);
+                  }
 
                   cols.addView(midCol, midLp);
 
