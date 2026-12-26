@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 78; versionName '50.28-OK-OPENS-LIST' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 79; versionName '50.29-DEFAULT-INTERNAL' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1383,7 +1383,7 @@ jobs:
 
               void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
                   if (list == null || list.isEmpty()) return;
-                  if (prefs.getBoolean("use_external_player", true)) {
+                  if (prefs.getBoolean("use_external_player", false)) {
                       int extIdx = Math.max(0, Math.min(list.size() - 1, startIndex));
                       Intent ext = new Intent(Intent.ACTION_VIEW);
                       ext.setDataAndType(Uri.parse(list.get(extIdx).url), "video/*");
@@ -1476,28 +1476,40 @@ jobs:
 
                   final LinearLayout bar = new LinearLayout(this);
                   bar.setOrientation(LinearLayout.VERTICAL);
-                  bar.setPadding(dp(28), dp(12), dp(28), dp(14));
-                  bar.setBackgroundColor(0xE6111827);
+                  bar.setPadding(dp(30), dp(14), dp(30), dp(14));
+                  bar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[] { 0xD9111827, 0xF2060A12 }));
 
-                  LinearLayout top = new LinearLayout(this);
-                  top.setOrientation(LinearLayout.HORIZONTAL);
-                  top.setGravity(Gravity.CENTER_VERTICAL);
-                  final TextView numTv = text("", 26, 0xFFFACC15, true);
-                  numTv.setPadding(0, 0, dp(18), 0);
-                  top.addView(numTv);
-                  final TextView nameTv = text("", 22, 0xFF4ADE80, true);
+                  LinearLayout row1 = new LinearLayout(this);
+                  row1.setOrientation(LinearLayout.HORIZONTAL);
+                  row1.setGravity(Gravity.CENTER_VERTICAL);
+                  final TextView nameTv = text("", 28, 0xFF4ADE80, true);
                   nameTv.setSingleLine();
-                  top.addView(nameTv, new LinearLayout.LayoutParams(0, -2, 1f));
-                  final TextView srcTv = text("", 13, Color.WHITE, false);
-                  srcTv.setBackgroundColor(0x55334155);
-                  srcTv.setPadding(dp(10), dp(4), dp(10), dp(4));
-                  top.addView(srcTv);
-                  bar.addView(top, new LinearLayout.LayoutParams(-1, -2));
+                  row1.addView(nameTv, new LinearLayout.LayoutParams(0, -2, 1f));
+                  final TextView timeTv = text("", 24, Color.WHITE, true);
+                  timeTv.setGravity(Gravity.END);
+                  row1.addView(timeTv);
+                  bar.addView(row1, new LinearLayout.LayoutParams(-1, -2));
 
-                  final TextView infoTv = text("", 14, 0xFF94A3B8, false);
-                  infoTv.setPadding(0, dp(8), 0, 0);
-                  bar.addView(infoTv);
-                  bar.addView(text("▲/▼ تغيير القناة   •   OK إظهار المعلومات   •   BACK خروج", 12, 0xFF64748B, false));
+                  LinearLayout row2 = new LinearLayout(this);
+                  row2.setOrientation(LinearLayout.HORIZONTAL);
+                  row2.setGravity(Gravity.CENTER_VERTICAL);
+                  row2.setPadding(0, dp(8), 0, dp(8));
+                  final TextView numTv = text("", 36, 0xFFFFFFFF, true);
+                  numTv.setPadding(0, 0, dp(22), 0);
+                  row2.addView(numTv);
+                  final TextView srcTv = text("", 14, Color.WHITE, false);
+                  srcTv.setBackgroundColor(0x55334155);
+                  srcTv.setPadding(dp(12), dp(5), dp(12), dp(5));
+                  row2.addView(srcTv);
+                  bar.addView(row2, new LinearLayout.LayoutParams(-1, -2));
+
+                  final TextView infoTv = text("", 16, Color.WHITE, true);
+                  infoTv.setBackgroundColor(0xFF1D4ED8);
+                  infoTv.setPadding(dp(14), dp(6), dp(14), dp(6));
+                  bar.addView(infoTv, new LinearLayout.LayoutParams(-1, -2));
+
+                  bar.addView(text("▲/▼ تغيير القناة   •   OK قائمة القنوات   •   INFO إخفاء الشريط   •   BACK خروج", 12, 0xFF64748B, false));
 
                   f.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
@@ -1518,7 +1530,7 @@ jobs:
                   };
                   final Runnable play = () -> {
                       IptvChannel ch = list.get(cur[0]);
-                      numTv.setText(String.format(Locale.US, "%03d", cur[0] + 1));
+                      numTv.setText(String.valueOf(cur[0] + 1));
                       nameTv.setText(ch.name);
                       srcTv.setText(ch.source);
                       showBar.run();
@@ -1540,7 +1552,8 @@ jobs:
                           long dt = Math.max(1L, t - lastT[0]);
                           String sp = (rx < 0 || lastRx[0] < 0) ? "--" : ((rx - lastRx[0]) * 1000L / dt / 1024L) + " KB/s";
                           lastRx[0] = rx; lastT[0] = t;
-                          infoTv.setText("⬇ " + sp + "   •   " + new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
+                          infoTv.setText("⬇ " + sp);
+                          timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
                           h.postDelayed(this, 1000L);
                       }
                   };
@@ -1550,10 +1563,10 @@ jobs:
                       if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
                       int n = list.size();
                       if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_CHANNEL_UP) {
-                          cur[0] = (cur[0] - 1 + n) % n; play.run(); return true;
+                          cur[0] = (cur[0] + 1) % n; play.run(); return true;
                       }
                       if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN) {
-                          cur[0] = (cur[0] + 1) % n; play.run(); return true;
+                          cur[0] = (cur[0] - 1 + n) % n; play.run(); return true;
                       }
                       if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MENU) {
                           listStartIdx = cur[0];
@@ -1763,7 +1776,7 @@ jobs:
                       int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
                       IptvChannel ch = filtered.get(idx);
                       vlcStopAndDetach();
-                      if (prefs.getBoolean("use_external_player", true)) {
+                      if (prefs.getBoolean("use_external_player", false)) {
                           playIptvChannelListFullscreen(filtered, idx);
                       } else {
                           openInternalFullscreen(filtered, idx);
@@ -3389,9 +3402,9 @@ jobs:
 
                   View[] rows = new View[] {
                       rLang,
-                      appleGlassRow("مشغل القنوات", prefs.getBoolean("use_external_player", true) ? "خارجي" : "داخلي", () -> {
-                          prefs.edit().putBoolean("use_external_player", !prefs.getBoolean("use_external_player", true)).apply();
-                          Toast.makeText(MainActivity.this, prefs.getBoolean("use_external_player", true) ? "المشغل الخارجي" : "المشغل الداخلي", Toast.LENGTH_SHORT).show();
+                      appleGlassRow("مشغل القنوات", prefs.getBoolean("use_external_player", false) ? "خارجي" : "داخلي", () -> {
+                          prefs.edit().putBoolean("use_external_player", !prefs.getBoolean("use_external_player", false)).apply();
+                          Toast.makeText(MainActivity.this, prefs.getBoolean("use_external_player", false) ? "المشغل الخارجي" : "المشغل الداخلي", Toast.LENGTH_SHORT).show();
                           dlg.dismiss();
                           openLauncherSettings();
                       }),
