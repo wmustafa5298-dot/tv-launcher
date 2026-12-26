@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 69; versionName '50.19-PLAYER-PROCESS' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 71; versionName '50.21-LAUNCHER-PLAYER' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1366,6 +1366,17 @@ jobs:
 
               void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
                   if (list == null || list.isEmpty()) return;
+                  if (prefs.getBoolean("use_external_player", true)) {
+                      int extIdx = Math.max(0, Math.min(list.size() - 1, startIndex));
+                      Intent ext = new Intent(Intent.ACTION_VIEW);
+                      ext.setDataAndType(Uri.parse(list.get(extIdx).url), "video/*");
+                      try {
+                          startActivity(Intent.createChooser(ext, "اختر مشغل الفيديو"));
+                      } catch (Exception e) {
+                          Toast.makeText(this, "لا يوجد مشغّل فيديو مثبت على الجهاز", Toast.LENGTH_LONG).show();
+                      }
+                      return;
+                  }
                   ArrayList<String> titles = new ArrayList<>();
                   ArrayList<String> urls = new ArrayList<>();
                   ArrayList<String> sources = new ArrayList<>();
@@ -1483,9 +1494,7 @@ jobs:
                   midLp.setMargins(dp(10), 0, dp(10), 0);
                   midCol.addView(text("Channel Tools", 14, 0xFF38BDF8, true));
 
-                  final ExoPlayer[] previewPlayer = new ExoPlayer[1];
-                  final PlayerView previewView = new PlayerView(this);
-                  previewView.setUseController(false);
+                  final VideoView previewView = new VideoView(this);
                   previewView.setBackgroundColor(Color.BLACK);
 
                   final BaseAdapter chAdapter = new BaseAdapter() {
@@ -1543,20 +1552,15 @@ jobs:
                           if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
                           IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
-                              if (previewPlayer[0] == null) {
-                                  previewPlayer[0] = new ExoPlayer.Builder(MainActivity.this).build();
-                                  previewPlayer[0].addListener(new Player.Listener() {
-                                      @Override public void onPlayerError(PlaybackException error) {
-                                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر تشغيل معاينة القناة", Toast.LENGTH_SHORT).show());
-                                      }
-                                  });
-                                  previewView.setPlayer(previewPlayer[0]);
-                              }
-                              previewPlayer[0].setMediaItem(MediaItem.fromUri(Uri.parse(ch.url)));
-                              previewPlayer[0].prepare();
-                              previewPlayer[0].play();
+                              previewView.stopPlayback();
+                              previewView.setOnPreparedListener(mp -> previewView.start());
+                              previewView.setOnErrorListener((mp, what, extra) -> {
+                                  Toast.makeText(MainActivity.this, "تعذر تشغيل القناة داخل اللانشر", Toast.LENGTH_SHORT).show();
+                                  return true;
+                              });
+                              previewView.setVideoURI(Uri.parse(ch.url));
                           } catch (Exception e) {
-                              Toast.makeText(MainActivity.this, "خطأ في المعاينة", Toast.LENGTH_SHORT).show();
+                              Toast.makeText(MainActivity.this, "خطأ في تشغيل القناة", Toast.LENGTH_SHORT).show();
                           }
                       }
                   };
@@ -1569,9 +1573,7 @@ jobs:
                       if (launchingFullscreen[0] || filtered.isEmpty()) return;
                       launchingFullscreen[0] = true;
                       int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
-                      if (previewPlayer[0] != null) {
-                          try { previewPlayer[0].stop(); } catch (Exception ignored) {}
-                      }
+                      previewView.stopPlayback();
                       playIptvChannelListFullscreen(filtered, idx);
                       launchingFullscreen[0] = false;
                       dlg.dismiss();
@@ -1674,7 +1676,7 @@ jobs:
                       rebuildList.run();
                       lv.setSelection(position);
 
-                      openSelectedFullscreen.run();
+                      playPreview.run();
                   });
 
                   // منع تسرّب أزرار الريموت خارج القائمة عند أول/آخر قناة (كان يفتح الواجهة خلف الحوار)
@@ -1689,10 +1691,7 @@ jobs:
                   dlg.setOnDismissListener(d -> {
                       rgbHandler.removeCallbacks(rgbTick);
                       pendingChannelTemplateRefresh = null;
-                      if (previewPlayer[0] != null) {
-                          previewPlayer[0].release();
-                          previewPlayer[0] = null;
-                      }
+                      previewView.stopPlayback();
                   });
                   dlg.setContentView(root);
                   dlg.show();
@@ -3184,6 +3183,12 @@ jobs:
 
                   View[] rows = new View[] {
                       rLang,
+                      appleGlassRow("مشغل القنوات", prefs.getBoolean("use_external_player", true) ? "خارجي" : "داخلي", () -> {
+                          prefs.edit().putBoolean("use_external_player", !prefs.getBoolean("use_external_player", true)).apply();
+                          Toast.makeText(MainActivity.this, prefs.getBoolean("use_external_player", true) ? "المشغل الخارجي" : "المشغل الداخلي", Toast.LENGTH_SHORT).show();
+                          dlg.dismiss();
+                          openLauncherSettings();
+                      }),
                       appleGlassRow("قوائم IPTV (Xtream / M3U / Stalker)", String.valueOf(loadIptvChannels().size()), this::openInstallIptvMenu),
                       appleGlassRow(tr("other"), "Glide", this::openGlideActionConfigDialog),
                       appleGlassRow("اختبار فتح Glide", resolveGlidePackage(), this::openGlideTestDialog),
