@@ -14,6 +14,7 @@ jobs:
           gradle-version: '8.9'
       - name: Create project
         run: |
+          set -e
           mkdir -p app/src/main/java/com/shashti/tv app/src/main/res/drawable
 
           sanitize_name() {
@@ -1354,9 +1355,7 @@ jobs:
                       })
                       .setNegativeButton(tr("close"), null)
                       .show();
-              }
-
-              void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
+              }void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
                   if (list == null || list.isEmpty()) return;
                   ArrayList<String> titles = new ArrayList<>();
                   ArrayList<String> urls = new ArrayList<>();
@@ -1387,6 +1386,10 @@ jobs:
               }
 
               void openSavedChannelsDialog(final String filterSource) {
+                  openSavedChannelsDialog(filterSource, true);
+              }
+
+              void openSavedChannelsDialog(final String filterSource, final boolean directFullscreen) {
                   final List<IptvChannel> all = loadIptvChannels();
                   final List<IptvChannel> filtered = new ArrayList<>();
                   for (IptvChannel c : all) {
@@ -1402,6 +1405,11 @@ jobs:
                           .setNeutralButton("فتح Glide", (d, w) -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر")))
                           .setNegativeButton(tr("close"), null)
                           .show();
+                      return;
+                  }
+
+                  if (directFullscreen) {
+                      playIptvChannelListFullscreen(filtered, 0);
                       return;
                   }
 
@@ -1463,6 +1471,8 @@ jobs:
 
                   final ListView lv = new ListView(this);
                   lv.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+                  lv.setSelector(new ColorDrawable(Color.TRANSPARENT));
+                  lv.setDrawSelectorOnTop(false);
                   lv.setDivider(new ColorDrawable(0x18FFFFFF));
                   lv.setDividerHeight(1);
                   leftCol.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1484,7 +1494,9 @@ jobs:
                   previewView.setUseController(false);
                   previewView.setBackgroundColor(Color.BLACK);
 
-                  final Runnable[] rebuildListRef = new Runnable[1];
+                  final Handler previewHandler = new Handler(Looper.getMainLooper());
+                  final int[] lastRenderedActive = { -1 };
+
                   final Runnable rebuildList = new Runnable() {
                       @Override public void run() {
                           List<String> rows = new ArrayList<>();
@@ -1500,28 +1512,33 @@ jobs:
                                   tv.setTextSize(14);
                                   tv.setSingleLine();
                                   tv.setEllipsize(TextUtils.TruncateAt.END);
+                                  tv.setPadding(dp(14), dp(10), dp(14), dp(10));
                                   if (position == activePos) {
                                       float hue = (SystemClock.uptimeMillis() % 3600L) / 3600f * 360f;
                                       int rgb = Color.HSVToColor(new float[] { hue, 0.95f, 1.0f });
                                       GradientDrawable g = new GradientDrawable(
                                           GradientDrawable.Orientation.LEFT_RIGHT,
-                                          new int[] { 0x66FFFFFF, 0x33000000 }
+                                          new int[] { 0xCC38BDF8, 0x991E293B, 0xCC0EA5E9 }
                                       );
-                                      g.setCornerRadius(dp(8));
+                                      g.setCornerRadius(dp(10));
                                       g.setStroke(dp(2), rgb);
                                       v.setBackground(g);
+                                      tv.setTypeface(Typeface.DEFAULT_BOLD);
                                   } else {
-                                      v.setBackgroundColor(0xB306080D);
+                                      v.setBackgroundColor(Color.TRANSPARENT);
+                                      tv.setTypeface(Typeface.DEFAULT);
                                   }
                                   return v;
                               }
                           };
                           lv.setAdapter(ad);
                           lv.setItemChecked(activePos, true);
-                          lv.setSelection(activePos);
+                          if (lastRenderedActive[0] != activePos) {
+                              lv.smoothScrollToPosition(activePos);
+                              lastRenderedActive[0] = activePos;
+                          }
                       }
                   };
-                  rebuildListRef[0] = rebuildList;
 
                   final Handler rgbHandler = new Handler(Looper.getMainLooper());
                   final Runnable rgbTick = new Runnable() {
@@ -1530,7 +1547,7 @@ jobs:
                           if (lv.getAdapter() instanceof BaseAdapter) {
                               ((BaseAdapter) lv.getAdapter()).notifyDataSetChanged();
                           }
-                          rgbHandler.postDelayed(this, 80L);
+                          rgbHandler.postDelayed(this, 120L);
                       }
                   };
 
@@ -1550,9 +1567,16 @@ jobs:
                       }
                   };
 
+                  final Runnable schedulePreview = () -> {
+                      previewHandler.removeCallbacks(playPreview);
+                      previewHandler.postDelayed(playPreview, 350L);
+                  };
+
                   Button playBtn = new Button(this);
                   playBtn.setText("Play Fullscreen");
                   playBtn.setOnClickListener(v -> {
+                      previewHandler.removeCallbacks(playPreview);
+                      if (previewPlayer[0] != null) previewPlayer[0].stop();
                       dlg.dismiss();
                       playIptvChannelListFullscreen(filtered, selectedIdxRef[0]);
                   });
@@ -1591,8 +1615,13 @@ jobs:
                   delBtn.setOnClickListener(v -> {
                       int idx = selectedIdxRef[0];
                       if (idx >= 0 && idx < filtered.size()) {
+                          IptvChannel target = filtered.get(idx);
                           filtered.remove(idx);
-                          saveIptvChannels(filtered);
+                          List<IptvChannel> updatedAll = new ArrayList<>();
+                          for (IptvChannel c : all) {
+                              if (c != target) updatedAll.add(c);
+                          }
+                          saveIptvChannels(updatedAll);
                           if (!filtered.isEmpty()) {
                               selectedIdxRef[0] = Math.max(0, Math.min(idx, filtered.size() - 1));
                               selectedUrlRef[0] = filtered.get(selectedIdxRef[0]).url;
@@ -1624,10 +1653,25 @@ jobs:
 
                   page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
+                  lv.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                      @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                          if (position < 0 || position >= filtered.size()) return;
+                          selectedIdxRef[0] = position;
+                          selectedUrlRef[0] = filtered.get(position).url;
+                          if (lv.getAdapter() instanceof BaseAdapter) {
+                              ((BaseAdapter) lv.getAdapter()).notifyDataSetChanged();
+                          }
+                          schedulePreview.run();
+                      }
+                      @Override public void onNothingSelected(AdapterView<?> parent) {}
+                  });
+
                   lv.setOnItemClickListener((parent, view, position, id) -> {
                       if (position < 0 || position >= filtered.size()) return;
                       String clickedUrl = filtered.get(position).url;
                       if (position == selectedIdxRef[0] && clickedUrl.equals(selectedUrlRef[0])) {
+                          previewHandler.removeCallbacks(playPreview);
+                          if (previewPlayer[0] != null) previewPlayer[0].stop();
                           dlg.dismiss();
                           playIptvChannelListFullscreen(filtered, position);
                           return;
@@ -1635,11 +1679,12 @@ jobs:
                       selectedIdxRef[0] = position;
                       selectedUrlRef[0] = clickedUrl;
                       rebuildList.run();
-                      playPreview.run();
+                      schedulePreview.run();
                   });
 
                   rebuildList.run();
                   dlg.setOnDismissListener(d -> {
+                      previewHandler.removeCallbacks(playPreview);
                       rgbHandler.removeCallbacks(rgbTick);
                       pendingChannelTemplateRefresh = null;
                       if (previewPlayer[0] != null) {
@@ -1649,8 +1694,9 @@ jobs:
                   });
                   dlg.setContentView(root);
                   dlg.show();
-                  rgbHandler.postDelayed(rgbTick, 80L);
+                  rgbHandler.postDelayed(rgbTick, 120L);
                   lv.requestFocus();
+                  schedulePreview.run();
               }
 
               void openGlideActionConfigDialog() {
@@ -3138,6 +3184,7 @@ jobs:
                   View[] rows = new View[] {
                       rLang,
                       appleGlassRow("قوائم IPTV (Xtream / M3U / Stalker)", String.valueOf(loadIptvChannels().size()), this::openInstallIptvMenu),
+                      appleGlassRow("محرر القنوات (Channel Editor)", String.valueOf(loadIptvChannels().size()), () -> { dlg.dismiss(); openSavedChannelsDialog("ALL", false); }),
                       appleGlassRow(tr("other"), "Glide", this::openGlideActionConfigDialog),
                       appleGlassRow("اختبار فتح Glide", resolveGlidePackage(), this::openGlideTestDialog),
                       appleGlassRow(tr("splash_toggle"), showWelcomeSplash() ? tr("on") : tr("off"), () -> {
@@ -4544,7 +4591,7 @@ jobs:
                           a.pkg = pkg;
                           a.name = r.loadLabel(pm).toString();
                           a.icon = r.loadIcon(pm);
-                          a.intent = new Intent(q).setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          a.intent = new Intent(Intent.ACTION_MAIN).addCategory(c).setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                           apps.add(a);
                       }
                   }
