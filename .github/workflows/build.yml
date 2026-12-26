@@ -87,24 +87,16 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 65; versionName '50.15-IPTV-XTREAM-M3U-STALKER' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 64; versionName '50.14-IPTV-XTREAM-M3U-STALKER' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
-              }
-              buildTypes {
-                  release {
-                      minifyEnabled false
-                      shrinkResources false
-                  }
               }
           }
           dependencies {
               implementation 'androidx.media3:media3-exoplayer:1.4.1'
               implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
               implementation 'androidx.media3:media3-ui:1.4.1'
-              implementation 'androidx.media3:media3-datasource-okhttp:1.4.1'
-              implementation 'com.squareup.okhttp3:okhttp:4.12.0'
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -113,14 +105,13 @@ jobs:
             <uses-feature android:name="android.software.leanback" android:required="false"/>
             <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
             <uses-permission android:name="android.permission.INTERNET"/>
-            <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
             <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
             <queries>
               <intent>
                 <action android:name="android.intent.action.MAIN"/>
               </intent>
             </queries>
-            <application android:label="شاشتي" android:icon="@android:drawable/sym_def_app_icon" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/network_security_config">
+            <application android:label="شاشتي" android:icon="@android:drawable/sym_def_app_icon" android:usesCleartextTraffic="true">
               <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
                   android:screenOrientation="landscape"
                   android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
@@ -142,19 +133,6 @@ jobs:
             </application>
           </manifest>
           EOF
-
-          mkdir -p app/src/main/res/xml
-          cat > app/src/main/res/xml/network_security_config.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <network-security-config>
-            <base-config cleartextTrafficPermitted="true">
-              <trust-anchors>
-                <certificates src="system"/>
-                <certificates src="user"/>
-              </trust-anchors>
-            </base-config>
-          </network-security-config>
-          EOF
           cat > app/src/main/java/com/shashti/tv/InternalPlayerActivity.java <<'EOF'
           package com.shashti.tv;
 
@@ -175,20 +153,14 @@ jobs:
           import android.widget.ProgressBar;
           import android.widget.TextView;
           import android.widget.Toast;
-          import androidx.media3.common.C;
           import androidx.media3.common.MediaItem;
           import androidx.media3.common.PlaybackException;
           import androidx.media3.common.Player;
-          import androidx.media3.datasource.okhttp.OkHttpDataSource;
-          import androidx.media3.exoplayer.DefaultLoadControl;
           import androidx.media3.exoplayer.ExoPlayer;
-          import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
           import androidx.media3.ui.PlayerView;
           import java.text.SimpleDateFormat;
           import java.util.Date;
           import java.util.Locale;
-          import java.util.concurrent.TimeUnit;
-          import okhttp3.OkHttpClient;
 
           public class InternalPlayerActivity extends Activity {
               public static final String EXTRA_TITLE = "title";
@@ -199,8 +171,6 @@ jobs:
               private ExoPlayer player;
               private PlayerView playerView;
               private LinearLayout infoBar;
-              private TextView statusBadge;
-              private ProgressBar buffSpinner;
               private final Handler handler = new Handler(Looper.getMainLooper());
               private final Runnable hideInfoBarRunnable = () -> {
                   if (infoBar != null) infoBar.setVisibility(View.GONE);
@@ -227,30 +197,16 @@ jobs:
                   playerView.setUseController(false);
                   root.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
 
-                  // LIVE badge top-right
-                  LinearLayout topBadges = new LinearLayout(this);
-                  topBadges.setOrientation(LinearLayout.HORIZONTAL);
-                  topBadges.setGravity(Gravity.CENTER_VERTICAL);
-
-                  statusBadge = new TextView(this);
-                  statusBadge.setText("● LIVE");
-                  statusBadge.setTextColor(Color.WHITE);
-                  statusBadge.setTextSize(14);
-                  statusBadge.setBackgroundColor(0xCCDC2626);
-                  statusBadge.setPadding(18, 6, 18, 6);
-                  topBadges.addView(statusBadge);
-
-                  buffSpinner = new ProgressBar(this);
-                  buffSpinner.setVisibility(View.GONE);
-                  LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(44, 44);
-                  spLp.leftMargin = 12;
-                  topBadges.addView(buffSpinner, spLp);
-
+                  TextView liveBadge = new TextView(this);
+                  liveBadge.setText("● LIVE");
+                  liveBadge.setTextColor(Color.WHITE);
+                  liveBadge.setTextSize(14);
+                  liveBadge.setBackgroundColor(0xCCDC2626);
+                  liveBadge.setPadding(18, 6, 18, 6);
                   FrameLayout.LayoutParams liveLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
                   liveLp.setMargins(24, 20, 24, 0);
-                  root.addView(topBadges, liveLp);
+                  root.addView(liveBadge, liveLp);
 
-                  // InfoBar matching DVB/IPTV screenshot
                   infoBar = new LinearLayout(this);
                   infoBar.setOrientation(LinearLayout.VERTICAL);
                   infoBar.setPadding(28, 14, 28, 16);
@@ -365,58 +321,16 @@ jobs:
                   setContentView(root);
                   showInfoBarTemporarily();
 
-                  OkHttpClient httpClient = new OkHttpClient.Builder()
-                      .connectTimeout(12, TimeUnit.SECONDS)
-                      .readTimeout(20, TimeUnit.SECONDS)
-                      .followRedirects(true)
-                      .followSslRedirects(true)
-                      .build();
-                  OkHttpDataSource.Factory dsFactory = new OkHttpDataSource.Factory(httpClient)
-                      .setUserAgent("IPTVSmartersPro/3.0 (Android TV)");
-
-                  DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
-                      .setBufferDurationsMs(2500, 15000, 1200, 2500)
-                      .build();
-
-                  player = new ExoPlayer.Builder(this)
-                      .setMediaSourceFactory(new DefaultMediaSourceFactory(dsFactory))
-                      .setLoadControl(loadControl)
-                      .build();
+                  player = new ExoPlayer.Builder(this).build();
                   playerView.setPlayer(player);
                   player.addListener(new Player.Listener() {
                       @Override
-                      public void onPlaybackStateChanged(int state) {
-                          if (buffSpinner != null) {
-                              buffSpinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
-                          }
-                          if (statusBadge != null) {
-                              if (state == Player.STATE_READY) {
-                                  statusBadge.setText("● LIVE");
-                                  statusBadge.setBackgroundColor(0xCC16A34A);
-                              } else if (state == Player.STATE_BUFFERING) {
-                                  statusBadge.setText("◐ BUFF");
-                                  statusBadge.setBackgroundColor(0xCCD97706);
-                              }
-                          }
-                      }
-
-                      @Override
                       public void onPlayerError(PlaybackException error) {
-                          if (buffSpinner != null) buffSpinner.setVisibility(View.GONE);
-                          if (statusBadge != null) {
-                              statusBadge.setText("✕ ERR");
-                              statusBadge.setBackgroundColor(0xCCDC2626);
-                          }
                           showInfoBarTemporarily();
-                          Toast.makeText(InternalPlayerActivity.this, "تعذر تشغيل البث داخلياً - جرب مشغل خارجي", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(InternalPlayerActivity.this, "تعذر تشغيل البث داخلياً", Toast.LENGTH_SHORT).show();
                       }
                   });
-                  MediaItem item = new MediaItem.Builder()
-                      .setUri(Uri.parse(url))
-                      .setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setMaxPlaybackSpeed(1.02f).build())
-                      .build();
-                  player.setMediaItem(item);
-                  player.setWakeMode(C.WAKE_MODE_NETWORK);
+                  player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));
                   player.prepare();
                   player.play();
               }
@@ -505,13 +419,9 @@ jobs:
           public class MainActivity extends Activity {
               static class App { String pkg, name; Drawable icon; Intent intent; }
               static class IptvChannel {
-                  String name, url, source, group;
+                  String name, url, source;
                   IptvChannel(String name, String url, String source) {
-                      this(name, url, source, "General");
-                  }
-                  IptvChannel(String name, String url, String source, String group) {
                       this.name = name; this.url = url; this.source = source;
-                      this.group = (group == null || group.trim().isEmpty()) ? "General" : group.trim();
                   }
               }
 
@@ -1029,16 +939,6 @@ jobs:
                   return u;
               }
 
-              String extractGroupFromExtinf(String extinf) {
-                  int idx = extinf.indexOf("group-title=\"");
-                  if (idx >= 0) {
-                      int start = idx + 13;
-                      int end = extinf.indexOf('"', start);
-                      if (end > start) return extinf.substring(start, end).trim();
-                  }
-                  return "General";
-              }
-
               List<IptvChannel> loadIptvChannels() {
                   List<IptvChannel> out = new ArrayList<>();
                   File f = iptvChannelsFile();
@@ -1053,8 +953,7 @@ jobs:
                           String n = o.optString("name", "Channel " + (i + 1));
                           String u = o.optString("url", "");
                           String s = o.optString("source", "M3U");
-                          String g = o.optString("group", "General");
-                          if (!TextUtils.isEmpty(u)) out.add(new IptvChannel(n, u, s, g));
+                          if (!TextUtils.isEmpty(u)) out.add(new IptvChannel(n, u, s));
                       }
                   } catch (Exception ignored) {}
                   return out;
@@ -1068,7 +967,6 @@ jobs:
                           o.put("name", c.name);
                           o.put("url", c.url);
                           o.put("source", c.source);
-                          o.put("group", c.group);
                           arr.put(o);
                       }
                       try (BufferedWriter bw = new BufferedWriter(new FileWriter(iptvChannelsFile()))) {
@@ -1092,10 +990,9 @@ jobs:
                   try {
                       URL url = new URL(urlStr);
                       conn = (HttpURLConnection) url.openConnection();
-                      conn.setConnectTimeout(12000);
-                      conn.setReadTimeout(20000);
-                      conn.setInstanceFollowRedirects(true);
-                      conn.setRequestProperty("User-Agent", "IPTVSmartersPro/3.0 (Android TV)");
+                      conn.setConnectTimeout(9000);
+                      conn.setReadTimeout(12000);
+                      conn.setRequestProperty("User-Agent", "ShashtiTV/50.14");
                       int code = conn.getResponseCode();
                       if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
                       InputStream in = conn.getInputStream();
@@ -1113,22 +1010,19 @@ jobs:
               List<IptvChannel> parseM3uText(String content, String sourceLabel) {
                   List<IptvChannel> list = new ArrayList<>();
                   String pendingTitle = null;
-                  String pendingGroup = "General";
                   String[] lines = content.split("\\r?\\n");
                   for (String raw : lines) {
                       String line = raw.trim();
                       if (line.isEmpty()) continue;
                       if (line.startsWith("#EXTINF:")) {
-                          pendingGroup = extractGroupFromExtinf(line);
                           int comma = line.lastIndexOf(',');
                           pendingTitle = (comma >= 0 && comma + 1 < line.length())
                               ? line.substring(comma + 1).trim()
                               : "Channel";
                       } else if (!line.startsWith("#")) {
                           String title = !TextUtils.isEmpty(pendingTitle) ? pendingTitle : ("Channel " + (list.size() + 1));
-                          list.add(new IptvChannel(title, line, sourceLabel, pendingGroup));
+                          list.add(new IptvChannel(title, line, sourceLabel));
                           pendingTitle = null;
-                          pendingGroup = "General";
                       }
                   }
                   return list;
@@ -1152,18 +1046,6 @@ jobs:
                       final List<IptvChannel> parsed = new ArrayList<>();
                       String err = null;
                       try {
-                          Map<String, String> catMap = new HashMap<>();
-                          try {
-                              String catApi = host + "/player_api.php?username=" + URLEncoder.encode(user, "UTF-8")
-                                  + "&password=" + URLEncoder.encode(pass, "UTF-8")
-                                  + "&action=get_live_categories";
-                              JSONArray cats = new JSONArray(httpGetText(catApi));
-                              for (int i = 0; i < cats.length(); i++) {
-                                  JSONObject co = cats.getJSONObject(i);
-                                  catMap.put(co.optString("category_id", ""), co.optString("category_name", "Live"));
-                              }
-                          } catch (Exception ignored) {}
-
                           String apiUrl = host + "/player_api.php?username=" + URLEncoder.encode(user, "UTF-8")
                               + "&password=" + URLEncoder.encode(pass, "UTF-8")
                               + "&action=get_live_streams";
@@ -1174,11 +1056,9 @@ jobs:
                               JSONObject o = arr.getJSONObject(i);
                               String name = o.optString("name", "Live " + (i + 1));
                               String streamId = o.optString("stream_id", "");
-                              String catId = o.optString("category_id", "");
-                              String grp = catMap.containsKey(catId) ? catMap.get(catId) : "Xtream Live";
                               if (!TextUtils.isEmpty(streamId)) {
                                   String streamUrl = host + "/live/" + user + "/" + pass + "/" + streamId + ".m3u8";
-                                  parsed.add(new IptvChannel(name, streamUrl, srcName, grp));
+                                  parsed.add(new IptvChannel(name, streamUrl, srcName));
                               }
                           }
                       } catch (Exception e) {
@@ -1191,7 +1071,7 @@ jobs:
                               Toast.makeText(this, "تم حفظ " + parsed.size() + " قناة Xtream", Toast.LENGTH_LONG).show();
                           } else {
                               List<IptvChannel> fallback = new ArrayList<>();
-                              fallback.add(new IptvChannel((TextUtils.isEmpty(label) ? "Xtream Live" : label), host + "/get.php?username=" + user + "&password=" + pass + "&type=m3u_plus&output=ts", "XTREAM", "Xtream"));
+                              fallback.add(new IptvChannel((TextUtils.isEmpty(label) ? "Xtream Live" : label), host + "/get.php?username=" + user + "&password=" + pass + "&type=m3u_plus&output=ts", "XTREAM"));
                               replaceSourceChannels("XTREAM", fallback);
                               Toast.makeText(this, "تم حفظ بيانات Xtream (تعذر جلب القائمة: " + (finalErr == null ? "" : finalErr) + ")", Toast.LENGTH_LONG).show();
                           }
@@ -1224,7 +1104,7 @@ jobs:
                               Toast.makeText(this, "تم حفظ " + finalList.size() + " قناة M3U", Toast.LENGTH_LONG).show();
                           } else {
                               List<IptvChannel> fallback = new ArrayList<>();
-                              fallback.add(new IptvChannel(TextUtils.isEmpty(label) ? "M3U Playlist" : label, url, "M3U", "M3U"));
+                              fallback.add(new IptvChannel(TextUtils.isEmpty(label) ? "M3U Playlist" : label, url, "M3U"));
                               replaceSourceChannels("M3U", fallback);
                               Toast.makeText(this, "تم حفظ رابط M3U (" + (finalErr == null ? "0 قناة" : finalErr) + ")", Toast.LENGTH_LONG).show();
                           }
@@ -1259,54 +1139,15 @@ jobs:
                       Toast.makeText(this, "أدخل رابط Stalker وعنوان MAC", Toast.LENGTH_SHORT).show();
                       return;
                   }
-                  String cleanMac = mac.trim().toUpperCase(Locale.ROOT);
                   prefs.edit()
                       .putString(PREF_ST_URL, url)
-                      .putString(PREF_ST_MAC, cleanMac)
+                      .putString(PREF_ST_MAC, mac.trim().toUpperCase(Locale.ROOT))
                       .putString(PREF_ST_NAME, label)
                       .apply();
-
-                  Toast.makeText(this, "جاري فحص بورتال Stalker...", Toast.LENGTH_SHORT).show();
-                  new Thread(() -> {
-                      final List<IptvChannel> items = new ArrayList<>();
-                      String statusMsg = "تم حفظ بورتال Stalker";
-                      try {
-                          String base = url.endsWith("/c") ? url.substring(0, url.length() - 2) : url;
-                          String portalApi = base + "/portal.php?type=stb&action=handshake&token=&mac=" + URLEncoder.encode(cleanMac, "UTF-8");
-                          String resp = httpGetText(portalApi);
-                          JSONObject jo = new JSONObject(resp);
-                          String token = jo.optJSONObject("js") != null ? jo.optJSONObject("js").optString("token", "") : "";
-                          if (!TextUtils.isEmpty(token)) {
-                              statusMsg = "تم الاتصال ببورتال Stalker (Token OK)";
-                              String chApi = base + "/portal.php?type=itv&action=get_all_channels&mac=" + URLEncoder.encode(cleanMac, "UTF-8");
-                              try {
-                                  String chResp = httpGetText(chApi);
-                                  JSONObject cjo = new JSONObject(chResp);
-                                  JSONObject js = cjo.optJSONObject("js");
-                                  JSONArray data = js != null ? js.optJSONArray("data") : null;
-                                  if (data != null) {
-                                      for (int i = 0; i < Math.min(data.length(), 1500); i++) {
-                                          JSONObject ch = data.getJSONObject(i);
-                                          String chName = ch.optString("name", "Stalker " + (i + 1));
-                                          String cmd = ch.optString("cmd", "");
-                                          if (!TextUtils.isEmpty(cmd)) {
-                                              items.add(new IptvChannel(chName, cmd, "STALKER", "Stalker"));
-                                          }
-                                      }
-                                  }
-                              } catch (Exception ignored) {}
-                          }
-                      } catch (Exception ignored) {}
-
-                      if (items.isEmpty()) {
-                          items.add(new IptvChannel((TextUtils.isEmpty(label) ? "Stalker Portal" : label) + " [" + cleanMac + "]", url + "?mac=" + cleanMac, "STALKER", "Stalker"));
-                      }
-                      final String finalMsg = statusMsg;
-                      runOnUiThread(() -> {
-                          replaceSourceChannels("STALKER", items);
-                          Toast.makeText(this, finalMsg + " (" + items.size() + ")", Toast.LENGTH_LONG).show();
-                      });
-                  }).start();
+                  List<IptvChannel> items = new ArrayList<>();
+                  items.add(new IptvChannel((TextUtils.isEmpty(label) ? "Stalker Portal" : label) + " [" + mac.trim().toUpperCase(Locale.ROOT) + "]", url + "?mac=" + mac.trim().toUpperCase(Locale.ROOT), "STALKER"));
+                  replaceSourceChannels("STALKER", items);
+                  Toast.makeText(this, "تم حفظ بورتال Stalker", Toast.LENGTH_SHORT).show();
               }
 
               void openInstallIptvMenu() {
@@ -1457,7 +1298,7 @@ jobs:
                       .setView(form)
                       .setPositiveButton(tr("save"), (d, w) -> {
                           saveStalkerPortal(urlEt.getText().toString(), macEt.getText().toString(), nameEt.getText().toString());
-                          if (statusTv != null) statusTv.postDelayed(() -> statusTv.setText("القنوات المحفوظة حالياً: " + loadIptvChannels().size()), 1500L);
+                          if (statusTv != null) statusTv.setText("القنوات المحفوظة حالياً: " + loadIptvChannels().size());
                       })
                       .setNegativeButton(tr("close"), null)
                       .show();
@@ -1516,7 +1357,6 @@ jobs:
                   page.setPadding(dp(24), dp(16), dp(24), dp(14));
                   root.addView(page, new FrameLayout.LayoutParams(-1, -1));
 
-                  // Header
                   LinearLayout head = box(false, false);
                   head.setGravity(Gravity.CENTER_VERTICAL);
                   head.addView(text("Channel Editor", 26, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
@@ -1528,11 +1368,9 @@ jobs:
                   head.addView(dtBox);
                   page.addView(head, new LinearLayout.LayoutParams(-1, -2));
 
-                  // 3-Column Body
                   LinearLayout cols = box(false, false);
                   cols.setPadding(0, dp(10), 0, dp(10));
 
-                  // Left column: channel list
                   LinearLayout leftCol = box(true, false);
                   leftCol.setBackgroundColor(0x66111827);
                   leftCol.setPadding(dp(8), dp(8), dp(8), dp(8));
@@ -1541,7 +1379,6 @@ jobs:
                   leftCol.addView(leftHdr);
 
                   final String[] queryRef = { "" };
-                  final String[] groupRef = { "ALL" };
                   final int[] selectedIdxRef = { 0 };
                   final String[] editModeRef = { "Play" };
 
@@ -1556,7 +1393,6 @@ jobs:
                   leftCol.addView(pathTv);
                   cols.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.15f));
 
-                  // Middle column: Edit actions
                   LinearLayout midCol = box(true, false);
                   midCol.setBackgroundColor(0x660F172A);
                   midCol.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -1569,27 +1405,17 @@ jobs:
                   previewView.setUseController(false);
                   previewView.setBackgroundColor(Color.BLACK);
 
-                  final List<Integer> visibleIndices = new ArrayList<>();
-
                   final Runnable rebuildList = new Runnable() {
                       @Override public void run() {
-                          visibleIndices.clear();
                           List<String> rows = new ArrayList<>();
                           String q = queryRef[0].toLowerCase(Locale.ROOT);
-                          String g = groupRef[0];
                           for (int i = 0; i < filtered.size(); i++) {
                               IptvChannel c = filtered.get(i);
-                              if (!"ALL".equals(g) && !g.equalsIgnoreCase(c.group)) continue;
-                              if (!q.isEmpty() && !c.name.toLowerCase(Locale.ROOT).contains(q)
-                                  && !c.source.toLowerCase(Locale.ROOT).contains(q)
-                                  && !c.group.toLowerCase(Locale.ROOT).contains(q)) {
+                              if (!q.isEmpty() && !c.name.toLowerCase(Locale.ROOT).contains(q) && !c.source.toLowerCase(Locale.ROOT).contains(q)) {
                                   continue;
                               }
-                              visibleIndices.add(i);
-                              rows.add(String.format(Locale.US, "%04d   %s  [%s]", i + 1, c.name, c.group));
+                              rows.add(String.format(Locale.US, "%04d   %s", i + 1, c.name));
                           }
-                          if (selectedIdxRef[0] >= visibleIndices.size()) selectedIdxRef[0] = Math.max(0, visibleIndices.size() - 1);
-                          pathTv.setText("IPTV / " + filterSource + " / " + g + " (" + rows.size() + ")");
                           ArrayAdapter<String> ad = new ArrayAdapter<String>(MainActivity.this, android.R.layout.simple_list_item_1, rows) {
                               @Override public View getView(int position, View convertView, ViewGroup parent) {
                                   View v = super.getView(position, convertView, parent);
@@ -1608,9 +1434,8 @@ jobs:
 
                   final Runnable playPreview = new Runnable() {
                       @Override public void run() {
-                          if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= visibleIndices.size()) return;
-                          int realIdx = visibleIndices.get(selectedIdxRef[0]);
-                          IptvChannel ch = filtered.get(realIdx);
+                          if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
+                          IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
                               if (previewPlayer[0] == null) {
                                   previewPlayer[0] = new ExoPlayer.Builder(MainActivity.this).build();
@@ -1626,10 +1451,9 @@ jobs:
                   Button playBtn = new Button(this);
                   playBtn.setText("Play Fullscreen");
                   playBtn.setOnClickListener(v -> {
-                      if (selectedIdxRef[0] >= 0 && selectedIdxRef[0] < visibleIndices.size()) {
-                          int realIdx = visibleIndices.get(selectedIdxRef[0]);
+                      if (selectedIdxRef[0] >= 0 && selectedIdxRef[0] < filtered.size()) {
                           dlg.dismiss();
-                          playIptvChannelWithNumber(filtered.get(realIdx), realIdx + 1);
+                          playIptvChannelWithNumber(filtered.get(selectedIdxRef[0]), selectedIdxRef[0] + 1);
                       }
                   });
                   midCol.addView(playBtn);
@@ -1637,12 +1461,16 @@ jobs:
                   Button moveUpBtn = new Button(this);
                   moveUpBtn.setText("Move Up");
                   moveUpBtn.setOnClickListener(v -> {
-                      if (selectedIdxRef[0] > 0 && selectedIdxRef[0] < visibleIndices.size()) {
-                          int idx = visibleIndices.get(selectedIdxRef[0]);
-                          int prevIdx = visibleIndices.get(selectedIdxRef[0] - 1);
-                          Collections.swap(filtered, idx, prevIdx);
-                          selectedIdxRef[0]--;
-                          saveIptvChannels(filtered);
+                      int idx = selectedIdxRef[0];
+                      if (idx > 0 && idx < filtered.size()) {
+                          IptvChannel cur = filtered.get(idx);
+                          IptvChannel prev = filtered.get(idx - 1);
+                          Collections.swap(filtered, idx, idx - 1);
+                          int i1 = all.indexOf(cur);
+                          int i2 = all.indexOf(prev);
+                          if (i1 >= 0 && i2 >= 0) Collections.swap(all, i1, i2);
+                          selectedIdxRef[0] = idx - 1;
+                          saveIptvChannels(all);
                           rebuildList.run();
                       }
                   });
@@ -1651,12 +1479,16 @@ jobs:
                   Button moveDownBtn = new Button(this);
                   moveDownBtn.setText("Move Down");
                   moveDownBtn.setOnClickListener(v -> {
-                      if (selectedIdxRef[0] >= 0 && selectedIdxRef[0] < visibleIndices.size() - 1) {
-                          int idx = visibleIndices.get(selectedIdxRef[0]);
-                          int nextIdx = visibleIndices.get(selectedIdxRef[0] + 1);
-                          Collections.swap(filtered, idx, nextIdx);
-                          selectedIdxRef[0]++;
-                          saveIptvChannels(filtered);
+                      int idx = selectedIdxRef[0];
+                      if (idx >= 0 && idx < filtered.size() - 1) {
+                          IptvChannel cur = filtered.get(idx);
+                          IptvChannel next = filtered.get(idx + 1);
+                          Collections.swap(filtered, idx, idx + 1);
+                          int i1 = all.indexOf(cur);
+                          int i2 = all.indexOf(next);
+                          if (i1 >= 0 && i2 >= 0) Collections.swap(all, i1, i2);
+                          selectedIdxRef[0] = idx + 1;
+                          saveIptvChannels(all);
                           rebuildList.run();
                       }
                   });
@@ -1665,10 +1497,12 @@ jobs:
                   Button delBtn = new Button(this);
                   delBtn.setText("Delete Service");
                   delBtn.setOnClickListener(v -> {
-                      if (selectedIdxRef[0] >= 0 && selectedIdxRef[0] < visibleIndices.size()) {
-                          int idx = visibleIndices.get(selectedIdxRef[0]);
-                          filtered.remove(idx);
-                          saveIptvChannels(filtered);
+                      int idx = selectedIdxRef[0];
+                      if (idx >= 0 && idx < filtered.size()) {
+                          IptvChannel removed = filtered.remove(idx);
+                          all.remove(removed);
+                          saveIptvChannels(all);
+                          selectedIdxRef[0] = Math.max(0, Math.min(selectedIdxRef[0], filtered.size() - 1));
                           rebuildList.run();
                       }
                   });
@@ -1676,7 +1510,6 @@ jobs:
 
                   cols.addView(midCol, midLp);
 
-                  // Right column: Live preview + Edit mode
                   LinearLayout rightCol = box(true, false);
                   rightCol.setBackgroundColor(0x660F172A);
                   rightCol.setPadding(dp(10), dp(10), dp(10), dp(10));
@@ -1689,7 +1522,7 @@ jobs:
                   final TextView modeInfo = text("Current: " + editModeRef[0], 12, 0xFFCBD5E1, false);
                   rightCol.addView(modeInfo);
 
-                  String[] modes = { "Play", "Groups", "Delete Services", "Filter Source" };
+                  String[] modes = { "Play", "Move Services", "Delete Services", "Filter Source" };
                   for (final String m : modes) {
                       Button mb = new Button(this);
                       mb.setText(m);
@@ -1699,18 +1532,6 @@ jobs:
                           if ("Filter Source".equals(m)) {
                               dlg.dismiss();
                               openSavedChannelsDialog("ALL".equals(filterSource) ? "M3U" : "ALL");
-                          } else if ("Groups".equals(m)) {
-                              Set<String> grpSet = new LinkedHashSet<>();
-                              grpSet.add("ALL");
-                              for (IptvChannel c : filtered) grpSet.add(c.group);
-                              final String[] grpArr = grpSet.toArray(new String[0]);
-                              new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
-                                  .setTitle("اختر المجموعة")
-                                  .setItems(grpArr, (d, which) -> {
-                                      groupRef[0] = grpArr[which];
-                                      selectedIdxRef[0] = 0;
-                                      rebuildList.run();
-                                  }).show();
                           }
                       });
                       rightCol.addView(mb);
@@ -1719,7 +1540,6 @@ jobs:
 
                   page.addView(cols, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-                  // Bottom color bar
                   LinearLayout bar = box(false, false);
                   bar.setGravity(Gravity.CENTER_VERTICAL);
                   bar.setBackgroundColor(0xAA020617);
@@ -1741,7 +1561,7 @@ jobs:
                   yellowBtn.setTextColor(Color.BLACK);
                   yellowBtn.setOnClickListener(v -> {
                       final EditText et = new EditText(MainActivity.this);
-                      et.setHint("بحث عن قناة أو مجموعة...");
+                      et.setHint("بحث عن قناة...");
                       et.setText(queryRef[0]);
                       new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_Material_Dialog_Alert)
                           .setTitle("Service Find")
@@ -1882,11 +1702,19 @@ jobs:
                       return;
                   }
                   try (BufferedReader br = new BufferedReader(new FileReader(f))) {
-                      SharedPreferences.Editor ed = prefs.edit().clear();
+                      List<String[]> entries = new ArrayList<>();
                       String line;
                       while ((line = br.readLine()) != null) {
                           String[] parts = line.split("\\|", 3);
                           if (parts.length < 3) continue;
+                          entries.add(parts);
+                      }
+                      if (entries.isEmpty()) {
+                          Toast.makeText(this, "النسخة الاحتياطية فارغة", Toast.LENGTH_SHORT).show();
+                          return;
+                      }
+                      SharedPreferences.Editor ed = prefs.edit().clear();
+                      for (String[] parts : entries) {
                           String type = parts[0], k = parts[1], val = parts[2];
                           if ("B".equals(type)) ed.putBoolean(k, Boolean.parseBoolean(val));
                           else if ("I".equals(type)) ed.putInt(k, Integer.parseInt(val));
@@ -2048,7 +1876,7 @@ jobs:
 
               void openDeviceInfoDialog() {
                   android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                  String info = "النسخة: 50.15-IPTV-XTREAM-M3U-STALKER\n"
+                  String info = "النسخة: 50.14-IPTV-XTREAM-M3U-STALKER\n"
                       + "الدقة: " + dm.widthPixels + "x" + dm.heightPixels + "\n"
                       + "Glide: " + (isGlideInstalled() ? "مثبت (com.tosmart.glide)" : "غير مثبت");
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
