@@ -1413,7 +1413,6 @@ jobs:
                   openSavedChannelsDialog(filterSource, true);
               }
 
-            }
               void openSavedChannelsDialog(final String filterSource, final boolean directFullscreen) {
               try {
                   final List<IptvChannel> all = loadIptvChannels();
@@ -4642,3 +4641,5 @@ jobs:
         with:
           name: shashti-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+16
