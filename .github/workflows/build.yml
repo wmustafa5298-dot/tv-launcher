@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 82; versionName '50.32-CATEGORIES-NUMBER-SEARCH' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 83; versionName '50.33-MENU-HISTORY-FAV' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1404,6 +1404,202 @@ jobs:
                       .show();
               }
 
+              // ===== السجل والمفضلة وإدارة القناة =====
+              static final String PREF_HISTORY = "iptv_history";
+              static final String PREF_FAVS = "iptv_favorites";
+
+              List<IptvChannel> loadHistory() {
+                  List<IptvChannel> out = new ArrayList<>();
+                  try {
+                      JSONArray arr = new JSONArray(prefs.getString(PREF_HISTORY, "[]"));
+                      for (int i = 0; i < arr.length(); i++) {
+                          JSONObject o = arr.getJSONObject(i);
+                          out.add(new IptvChannel(o.optString("name", ""), o.optString("url", ""), o.optString("source", "")));
+                      }
+                  } catch (Exception ignored) {}
+                  return out;
+              }
+
+              void addHistory(IptvChannel ch) {
+                  try {
+                      JSONArray old = new JSONArray(prefs.getString(PREF_HISTORY, "[]"));
+                      JSONArray neu = new JSONArray();
+                      JSONObject first = new JSONObject();
+                      first.put("name", ch.name);
+                      first.put("url", ch.url);
+                      first.put("source", ch.source);
+                      neu.put(first);
+                      for (int i = 0; i < old.length() && neu.length() < 30; i++) {
+                          JSONObject o = old.getJSONObject(i);
+                          if (!ch.url.equals(o.optString("url", ""))) neu.put(o);
+                      }
+                      prefs.edit().putString(PREF_HISTORY, neu.toString()).apply();
+                  } catch (Exception ignored) {}
+              }
+
+              Set<String> favSet() { return new HashSet<>(prefs.getStringSet(PREF_FAVS, new HashSet<String>())); }
+
+              boolean isFav(IptvChannel c) { return favSet().contains(c.url); }
+
+              void toggleFav(IptvChannel c) {
+                  Set<String> s = favSet();
+                  if (!s.remove(c.url)) s.add(c.url);
+                  prefs.edit().putStringSet(PREF_FAVS, s).apply();
+              }
+
+              void persistChannel(IptvChannel target, String newName, String newUrl, String newGroup, boolean delete) {
+                  String oldUrl = target.url;
+                  String oldSrc = target.source;
+                  List<IptvChannel> all = loadIptvChannels();
+                  List<IptvChannel> out = new ArrayList<>();
+                  for (IptvChannel c : all) {
+                      if (c.url.equals(oldUrl) && c.source.equals(oldSrc)) {
+                          if (delete) continue;
+                          c.name = newName;
+                          c.url = newUrl;
+                          c.group = newGroup;
+                      }
+                      out.add(c);
+                  }
+                  saveIptvChannels(out);
+                  if (!delete) {
+                      target.name = newName;
+                      target.url = newUrl;
+                      target.group = newGroup;
+                  }
+              }
+
+              // قائمة زجاجية شفافة بنفس تصميم إعدادات اللانشر
+              void openGlassMenu(String title, final String[] labels, final Runnable[] actions) {
+                  final Dialog md = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+                  FrameLayout backdrop = new FrameLayout(this);
+                  backdrop.setBackgroundColor(0x8804070D);
+                  if (isRtlLang()) backdrop.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  final LinearLayout panel = box(true, false);
+                  panel.setPadding(dp(22), dp(18), dp(22), dp(18));
+                  panel.setBackground(appleGlassPanelDrawable());
+                  int sw = getResources().getDisplayMetrics().widthPixels;
+                  int sh = getResources().getDisplayMetrics().heightPixels;
+                  backdrop.addView(panel, new FrameLayout.LayoutParams(Math.min(dp(480), (int) (sw * 0.6f)), (int) (sh * 0.8f), Gravity.CENTER));
+                  panel.addView(text(title, 19, Color.WHITE, true));
+                  ScrollView sv = new ScrollView(this);
+                  LinearLayout col = box(true, false);
+                  sv.addView(col, new FrameLayout.LayoutParams(-1, -2));
+                  for (int i = 0; i < labels.length; i++) {
+                      final Runnable act = actions[i];
+                      View row = appleGlassRow(labels[i], "", () -> {
+                          md.dismiss();
+                          if (act != null) act.run();
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                      lp.topMargin = dp(8);
+                      col.addView(row, lp);
+                  }
+                  panel.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  View closeRow = appleGlassRow(tr("close"), "BACK", md::dismiss);
+                  LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, -2);
+                  clp.topMargin = dp(10);
+                  panel.addView(closeRow, clp);
+                  md.setContentView(backdrop);
+                  md.show();
+                  forceEntrance(panel, 0f, 0.94f, 0L, 200L);
+              }
+
+              void openChannelMenu(final IptvChannel ch, final Runnable onChanged, final Runnable onDeleted) {
+                  String favLabel = isFav(ch) ? "إزالة من المفضلة" : "إضافة إلى المفضلة";
+                  openGlassMenu(ch.name,
+                      new String[] { "تعديل القناة", "إعادة تسمية", "نقل إلى باقة", favLabel, "حذف القناة" },
+                      new Runnable[] {
+                          () -> openEditChannelDialog(ch, onChanged, false),
+                          () -> openEditChannelDialog(ch, onChanged, true),
+                          () -> openMoveToGroupDialog(ch, onChanged),
+                          () -> {
+                              toggleFav(ch);
+                              Toast.makeText(MainActivity.this, isFav(ch) ? "تمت الإضافة إلى المفضلة" : "تمت الإزالة من المفضلة", Toast.LENGTH_SHORT).show();
+                              if (onChanged != null) onChanged.run();
+                          },
+                          () -> openDeleteConfirm(ch, onDeleted)
+                      });
+              }
+
+              void openEditChannelDialog(final IptvChannel ch, final Runnable onChanged, final boolean renameOnly) {
+                  LinearLayout form = box(true, false);
+                  form.setPadding(dp(18), dp(12), dp(18), dp(8));
+                  final EditText nameEt = new EditText(this);
+                  nameEt.setHint("اسم القناة");
+                  nameEt.setText(ch.name);
+                  form.addView(nameEt);
+                  final EditText urlEt = new EditText(this);
+                  urlEt.setHint("رابط البث");
+                  urlEt.setText(ch.url);
+                  if (!renameOnly) form.addView(urlEt);
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle(renameOnly ? "إعادة تسمية" : "تعديل القناة")
+                      .setView(form)
+                      .setPositiveButton(tr("save"), (d, w) -> {
+                          String nn = nameEt.getText().toString().trim();
+                          String nu = renameOnly ? ch.url : urlEt.getText().toString().trim();
+                          if (TextUtils.isEmpty(nn) || TextUtils.isEmpty(nu)) {
+                              Toast.makeText(this, "أدخل الاسم والرابط", Toast.LENGTH_SHORT).show();
+                              return;
+                          }
+                          persistChannel(ch, nn, nu, ch.group, false);
+                          if (onChanged != null) onChanged.run();
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
+              void openMoveToGroupDialog(final IptvChannel ch, final Runnable onChanged) {
+                  final List<String> groups = new ArrayList<>();
+                  for (IptvChannel c : loadIptvChannels()) {
+                      if (!TextUtils.isEmpty(c.group) && !groups.contains(c.group)) groups.add(c.group);
+                  }
+                  final List<String> options = new ArrayList<>();
+                  options.add("بدون باقة");
+                  options.addAll(groups);
+                  options.add("باقة جديدة...");
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("نقل إلى باقة")
+                      .setItems(options.toArray(new String[0]), (d, which) -> {
+                          if (which == 0) {
+                              persistChannel(ch, ch.name, ch.url, "", false);
+                              if (onChanged != null) onChanged.run();
+                          } else if (which == options.size() - 1) {
+                              final EditText et = new EditText(this);
+                              et.setHint("اسم الباقة");
+                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                  .setTitle("باقة جديدة")
+                                  .setView(et)
+                                  .setPositiveButton(tr("save"), (d2, w2) -> {
+                                      String g = et.getText().toString().trim();
+                                      if (TextUtils.isEmpty(g)) return;
+                                      persistChannel(ch, ch.name, ch.url, g, false);
+                                      if (onChanged != null) onChanged.run();
+                                  })
+                                  .setNegativeButton(tr("close"), null)
+                                  .show();
+                          } else {
+                              persistChannel(ch, ch.name, ch.url, options.get(which), false);
+                              if (onChanged != null) onChanged.run();
+                          }
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
+              void openDeleteConfirm(final IptvChannel ch, final Runnable onDeleted) {
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("حذف القناة")
+                      .setMessage(ch.name)
+                      .setPositiveButton("حذف", (d, w) -> {
+                          persistChannel(ch, ch.name, ch.url, ch.group, true);
+                          if (onDeleted != null) onDeleted.run();
+                      })
+                      .setNegativeButton(tr("close"), null)
+                      .show();
+              }
+
               void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
                   if (list == null || list.isEmpty()) return;
                   if (prefs.getBoolean("use_external_player", false)) {
@@ -1557,6 +1753,7 @@ jobs:
                       numTv.setText(String.valueOf(cur[0] + 1));
                       nameTv.setText(ch.name);
                       srcTv.setText(ch.source);
+                      addHistory(ch);
                       showBar.run();
                       try {
                           vlcAttach(vl);
@@ -1603,8 +1800,54 @@ jobs:
                       }
                   };
 
+                  final Runnable menuChanged = () -> {
+                      IptvChannel cc = list.get(cur[0]);
+                      nameTv.setText(cc.name);
+                      srcTv.setText(cc.source);
+                  };
+                  final Runnable menuDeleted = () -> {
+                      fd.dismiss();
+                      openSavedChannelsDialog("ALL");
+                  };
+
                   fd.setOnKeyListener((d, k, ev) -> {
                       if (ev.getAction() == KeyEvent.ACTION_UP && k == KeyEvent.KEYCODE_BACK) { fd.dismiss(); return true; }
+                      if (k == KeyEvent.KEYCODE_MENU) {
+                          if (ev.getAction() == KeyEvent.ACTION_UP) {
+                              long held = ev.getEventTime() - ev.getDownTime();
+                              if (held >= 700L) {
+                                  final List<IptvChannel> hist = loadHistory();
+                                  if (hist.isEmpty()) {
+                                      Toast.makeText(MainActivity.this, "السجل فارغ", Toast.LENGTH_SHORT).show();
+                                  } else {
+                                      String[] hl = new String[hist.size()];
+                                      Runnable[] ha = new Runnable[hist.size()];
+                                      for (int i = 0; i < hist.size(); i++) {
+                                          final IptvChannel hc = hist.get(i);
+                                          hl[i] = hc.name + "  •  " + hc.source;
+                                          ha[i] = () -> {
+                                              int found = -1;
+                                              for (int j = 0; j < list.size(); j++) {
+                                                  if (list.get(j).url.equals(hc.url)) { found = j; break; }
+                                              }
+                                              if (found >= 0) {
+                                                  cur[0] = found;
+                                                  play.run();
+                                              } else {
+                                                  nameTv.setText(hc.name);
+                                                  srcTv.setText(hc.source);
+                                                  try { vlcAttach(vl); vlcPlay(hc.url); } catch (Exception ignored) {}
+                                              }
+                                          };
+                                      }
+                                      openGlassMenu("السجل", hl, ha);
+                                  }
+                              } else {
+                                  openChannelMenu(list.get(cur[0]), menuChanged, menuDeleted);
+                              }
+                          }
+                          return true;
+                      }
                       if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
                       int n = list.size();
                       if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_CHANNEL_UP) {
@@ -1613,7 +1856,7 @@ jobs:
                       if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN) {
                           cur[0] = (cur[0] - 1 + n) % n; play.run(); return true;
                       }
-                      if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MENU) {
+                      if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
                           listStartIdx = cur[0];
                           openedFromFullscreen = true;
                           fd.dismiss();
@@ -1850,6 +2093,7 @@ jobs:
                           playIptvChannelListFullscreen(filtered, idx);
                       } else {
                           openInternalFullscreen(filtered, idx);
+                          dlg.dismiss();
                       }
                   };
 
@@ -1930,6 +2174,18 @@ jobs:
                       rebuildList.run();
                   });
                   catBox.addView(allCatBtn);
+                  Button favCatBtn = new Button(this);
+                  favCatBtn.setText("⭐ المفضلة");
+                  favCatBtn.setOnClickListener(v -> {
+                      catActive[0] = true;
+                      Set<String> favs = favSet();
+                      filtered.clear();
+                      for (IptvChannel c : fullView) if (favs.contains(c.url)) filtered.add(c);
+                      selectedIdxRef[0] = 0;
+                      selectedUrlRef[0] = filtered.isEmpty() ? "" : filtered.get(0).url;
+                      rebuildList.run();
+                  });
+                  catBox.addView(favCatBtn);
                   for (String gName : groupNames) {
                       final String gg = gName;
                       int cnt = 0;
