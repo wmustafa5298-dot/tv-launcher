@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 71; versionName '50.21-LAUNCHER-PLAYER' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 72; versionName '50.22-FULLSCREEN-DOUBLE' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1398,6 +1398,35 @@ jobs:
                   }
               }
 
+              void openInternalFullscreen(final String url, final String title) {
+                  final Dialog fd = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                  FrameLayout f = new FrameLayout(this);
+                  f.setBackgroundColor(Color.BLACK);
+                  final VideoView vv = new VideoView(this);
+                  f.addView(vv, new FrameLayout.LayoutParams(-1, -1));
+                  TextView t = text(title, 18, Color.WHITE, true);
+                  t.setPadding(dp(20), dp(10), dp(20), dp(10));
+                  t.setBackgroundColor(0x99000000);
+                  f.addView(t, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+                  TextView hint = text("BACK للخروج من ملء الشاشة", 12, 0xFFCBD5E1, false);
+                  hint.setPadding(dp(20), dp(6), dp(20), dp(6));
+                  f.addView(hint, new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START));
+                  fd.setContentView(f);
+                  fd.setOnKeyListener((d, k, e) -> {
+                      if (k == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) { fd.dismiss(); return true; }
+                      return false;
+                  });
+                  fd.setOnDismissListener(d -> vv.stopPlayback());
+                  vv.setOnPreparedListener(mp -> vv.start());
+                  vv.setOnErrorListener((mp, what, extra) -> {
+                      Toast.makeText(MainActivity.this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show();
+                      return true;
+                  });
+                  vv.setVideoURI(Uri.parse(url));
+                  fd.show();
+                  vv.requestFocus();
+              }
+
               void openSavedChannelsDialog(final String filterSource) {
                   final List<IptvChannel> all = loadIptvChannels();
                   final List<IptvChannel> filtered = new ArrayList<>();
@@ -1570,13 +1599,15 @@ jobs:
                   final boolean[] launchingFullscreen = { false };
 
                   final Runnable openSelectedFullscreen = () -> {
-                      if (launchingFullscreen[0] || filtered.isEmpty()) return;
-                      launchingFullscreen[0] = true;
+                      if (filtered.isEmpty()) return;
                       int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
+                      IptvChannel ch = filtered.get(idx);
                       previewView.stopPlayback();
-                      playIptvChannelListFullscreen(filtered, idx);
-                      launchingFullscreen[0] = false;
-                      dlg.dismiss();
+                      if (prefs.getBoolean("use_external_player", true)) {
+                          playIptvChannelListFullscreen(filtered, idx);
+                      } else {
+                          openInternalFullscreen(ch.url, ch.name);
+                      }
                   };
 
                   Button playBtn = new Button(this);
@@ -1666,8 +1697,7 @@ jobs:
                       if (position < 0 || position >= filtered.size()) return;
                       String clickedUrl = filtered.get(position).url;
                       long now = SystemClock.uptimeMillis();
-                      boolean isDoubleOk = (position == selectedIdxRef[0] && clickedUrl.equals(selectedUrlRef[0]))
-                          || (position == lastClickPos[0] && (now - lastClickTime[0]) < 900L);
+                      boolean isDoubleOk = position == lastClickPos[0] && (now - lastClickTime[0]) < 900L;
                       lastClickTime[0] = now;
                       lastClickPos[0] = position;
 
@@ -1676,7 +1706,11 @@ jobs:
                       rebuildList.run();
                       lv.setSelection(position);
 
-                      playPreview.run();
+                      if (isDoubleOk) {
+                          openSelectedFullscreen.run();
+                      } else {
+                          playPreview.run();
+                      }
                   });
 
                   // منع تسرّب أزرار الريموت خارج القائمة عند أول/آخر قناة (كان يفتح الواجهة خلف الحوار)
