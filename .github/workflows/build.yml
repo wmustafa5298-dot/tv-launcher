@@ -1413,6 +1413,7 @@ jobs:
                   openSavedChannelsDialog(filterSource, true);
               }
 
+            }
               void openSavedChannelsDialog(final String filterSource, final boolean directFullscreen) {
               try {
                   final List<IptvChannel> all = loadIptvChannels();
@@ -1727,6 +1728,7 @@ jobs:
                   lv.requestFocus();
                   schedulePreview.run();
               }
+            }
 
               void openGlideActionConfigDialog() {
                   final String[] keys = { "install", "channel_editor", "settings", "dvb_s2", "network" };
