@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 83; versionName '50.33-MENU-HISTORY-FAV' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 84; versionName '50.34-FIX-OK-LOOP' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1806,8 +1806,8 @@ jobs:
                       srcTv.setText(cc.source);
                   };
                   final Runnable menuDeleted = () -> {
-                      fd.dismiss();
                       openSavedChannelsDialog("ALL");
+                      fd.dismiss();
                   };
 
                   fd.setOnKeyListener((d, k, ev) -> {
@@ -1859,8 +1859,8 @@ jobs:
                       if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
                           listStartIdx = cur[0];
                           openedFromFullscreen = true;
-                          fd.dismiss();
                           openSavedChannelsDialog("ALL");
+                          fd.dismiss();
                           return true;
                       }
                       if (k >= KeyEvent.KEYCODE_0 && k <= KeyEvent.KEYCODE_9) {
@@ -1959,6 +1959,7 @@ jobs:
                   final int[] selectedIdxRef = { Math.max(0, Math.min(filtered.size() - 1, listStartIdx)) };
                   final String[] selectedUrlRef = { filtered.get(selectedIdxRef[0]).url };
                   final boolean autoPlayNow = openedFromFullscreen;
+                  final long listOpenedAt = SystemClock.uptimeMillis();
                   openedFromFullscreen = false;
                   listStartIdx = 0;
 
@@ -2257,6 +2258,7 @@ jobs:
                   });
 
                   lv.setOnItemClickListener((parent, view, position, id) -> {
+                      if (SystemClock.uptimeMillis() - listOpenedAt < 800L) return;
                       if (position < 0 || position >= filtered.size()) return;
                       String clickedUrl = filtered.get(position).url;
                       long now = SystemClock.uptimeMillis();
