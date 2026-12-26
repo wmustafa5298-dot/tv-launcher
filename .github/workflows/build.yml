@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 67; versionName '50.17-IPTV-PLAYER-GUARD' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 69; versionName '50.19-PLAYER-PROCESS' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -127,7 +127,7 @@ jobs:
                   <category android:name="android.intent.category.DEFAULT"/>
                 </intent-filter>
               </activity>
-              <activity android:name=".InternalPlayerActivity" android:exported="false"
+              <activity android:name=".InternalPlayerActivity" android:process=":player" android:exported="false"
                   android:screenOrientation="landscape"
                   android:configChanges="keyboard|keyboardHidden|orientation|screenSize"
                   android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"/>
@@ -196,6 +196,7 @@ jobs:
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
 
+                  MainActivity.installCrashLogger(this);
                   try { new java.io.File(getFilesDir(), "player_running").createNewFile(); } catch (Exception ignored) {}
                   ArrayList<String> tExtra = getIntent().getStringArrayListExtra(EXTRA_TITLES);
                   ArrayList<String> uExtra = getIntent().getStringArrayListExtra(EXTRA_URLS);
@@ -1673,11 +1674,15 @@ jobs:
                       rebuildList.run();
                       lv.setSelection(position);
 
-                      if (isDoubleOk) {
-                          openSelectedFullscreen.run();
-                      } else {
-                          playPreview.run();
-                      }
+                      openSelectedFullscreen.run();
+                  });
+
+                  // منع تسرّب أزرار الريموت خارج القائمة عند أول/آخر قناة (كان يفتح الواجهة خلف الحوار)
+                  lv.setOnKeyListener((v, keyCode, event) -> {
+                      if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+                      if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN && selectedIdxRef[0] >= filtered.size() - 1) return true;
+                      if (keyCode == KeyEvent.KEYCODE_DPAD_UP && selectedIdxRef[0] <= 0) return true;
+                      return false;
                   });
 
                   rebuildList.run();
