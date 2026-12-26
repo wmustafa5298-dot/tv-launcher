@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 65; versionName '50.15-IPTV-RGB-ZAPPING' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 66; versionName '50.16-IPTV-RGB-ZAPPING-FIX' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1047,7 +1047,7 @@ jobs:
                       conn = (HttpURLConnection) url.openConnection();
                       conn.setConnectTimeout(9000);
                       conn.setReadTimeout(12000);
-                      conn.setRequestProperty("User-Agent", "ShashtiTV/50.15");
+                      conn.setRequestProperty("User-Agent", "ShashtiTV/50.16");
                       int code = conn.getResponseCode();
                       if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
                       InputStream in = conn.getInputStream();
@@ -1378,14 +1378,7 @@ jobs:
                       p.putExtra(InternalPlayerActivity.EXTRA_INDEX, idx);
                       startActivity(p);
                   } catch (Exception e) {
-                      Intent intent = new Intent(Intent.ACTION_VIEW);
-                      intent.setDataAndType(Uri.parse(list.get(idx).url), "video/*");
-                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      try {
-                          startActivity(intent);
-                      } catch (Exception ex) {
-                          Toast.makeText(this, "لا يوجد مشغّل يدعم الرابط", Toast.LENGTH_SHORT).show();
-                      }
+                      Toast.makeText(this, "تعذر فتح المشغل الداخلي", Toast.LENGTH_SHORT).show();
                   }
               }
 
@@ -1490,41 +1483,43 @@ jobs:
                   previewView.setUseController(false);
                   previewView.setBackgroundColor(Color.BLACK);
 
-                  final Runnable rebuildList = new Runnable() {
-                      @Override public void run() {
-                          List<String> rows = new ArrayList<>();
-                          for (int i = 0; i < filtered.size(); i++) {
-                              rows.add(String.format(Locale.US, "%04d   %s", i + 1, filtered.get(i).name));
+                  final BaseAdapter chAdapter = new BaseAdapter() {
+                      @Override public int getCount() { return filtered.size(); }
+                      @Override public Object getItem(int position) { return filtered.get(position); }
+                      @Override public long getItemId(int position) { return position; }
+
+                      @Override public View getView(int position, View convertView, ViewGroup parent) {
+                          TextView tv = (convertView instanceof TextView)
+                              ? (TextView) convertView
+                              : new TextView(MainActivity.this);
+                          tv.setText(String.format(Locale.US, "%04d   %s", position + 1, filtered.get(position).name));
+                          tv.setTextColor(Color.WHITE);
+                          tv.setTextSize(14);
+                          tv.setSingleLine();
+                          tv.setEllipsize(TextUtils.TruncateAt.END);
+                          tv.setPadding(dp(10), dp(10), dp(10), dp(10));
+
+                          if (position == selectedIdxRef[0]) {
+                              float hue = (SystemClock.uptimeMillis() % 3600L) / 3600f * 360f;
+                              int rgb = Color.HSVToColor(new float[] { hue, 0.95f, 1.0f });
+                              GradientDrawable g = new GradientDrawable(
+                                  GradientDrawable.Orientation.LEFT_RIGHT,
+                                  new int[] { 0x8838BDF8, 0x440F172A }
+                              );
+                              g.setCornerRadius(dp(10));
+                              g.setStroke(dp(3), rgb);
+                              tv.setBackground(g);
+                          } else {
+                              tv.setBackgroundColor(0x6606080D);
                           }
-                          final int activePos = Math.max(0, Math.min(rows.size() - 1, selectedIdxRef[0]));
-                          ArrayAdapter<String> ad = new ArrayAdapter<String>(MainActivity.this, android.R.layout.simple_list_item_1, rows) {
-                              @Override public View getView(int position, View convertView, ViewGroup parent) {
-                                  View v = super.getView(position, convertView, parent);
-                                  TextView tv = (TextView) v;
-                                  tv.setTextColor(Color.WHITE);
-                                  tv.setTextSize(14);
-                                  tv.setSingleLine();
-                                  tv.setEllipsize(TextUtils.TruncateAt.END);
-                                  if (position == activePos) {
-                                      float hue = (SystemClock.uptimeMillis() % 3600L) / 3600f * 360f;
-                                      int rgb = Color.HSVToColor(new float[] { hue, 0.95f, 1.0f });
-                                      GradientDrawable g = new GradientDrawable(
-                                          GradientDrawable.Orientation.LEFT_RIGHT,
-                                          new int[] { 0x8838BDF8, 0x440F172A }
-                                      );
-                                      g.setCornerRadius(dp(10));
-                                      g.setStroke(dp(3), rgb);
-                                      v.setBackground(g);
-                                  } else {
-                                      v.setBackgroundColor(0x6606080D);
-                                  }
-                                  return v;
-                              }
-                          };
-                          lv.setAdapter(ad);
-                          lv.setItemChecked(activePos, true);
-                          lv.setSelection(activePos);
+                          return tv;
                       }
+                  };
+                  lv.setAdapter(chAdapter);
+
+                  final Runnable rebuildList = () -> {
+                      chAdapter.notifyDataSetChanged();
+                      lv.setItemChecked(selectedIdxRef[0], true);
                   };
 
                   final Handler rgbHandler = new Handler(Looper.getMainLooper());
@@ -1565,17 +1560,16 @@ jobs:
                   final int[] lastClickPos = { -1 };
                   final boolean[] launchingFullscreen = { false };
 
-                  final Runnable openSelectedFullscreen = new Runnable() {
-                      @Override public void run() {
-                          if (launchingFullscreen[0] || filtered.isEmpty()) return;
-                          launchingFullscreen[0] = true;
-                          int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
-                          if (previewPlayer[0] != null) {
-                              try { previewPlayer[0].stop(); } catch (Exception ignored) {}
-                          }
-                          dlg.dismiss();
-                          playIptvChannelListFullscreen(filtered, idx);
+                  final Runnable openSelectedFullscreen = () -> {
+                      if (launchingFullscreen[0] || filtered.isEmpty()) return;
+                      launchingFullscreen[0] = true;
+                      int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
+                      if (previewPlayer[0] != null) {
+                          try { previewPlayer[0].stop(); } catch (Exception ignored) {}
                       }
+                      playIptvChannelListFullscreen(filtered, idx);
+                      launchingFullscreen[0] = false;
+                      dlg.dismiss();
                   };
 
                   Button playBtn = new Button(this);
@@ -1949,7 +1943,7 @@ jobs:
 
               void openDeviceInfoDialog() {
                   android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-                  String info = "النسخة: 50.15-IPTV-RGB-ZAPPING\n"
+                  String info = "النسخة: 50.16-IPTV-RGB-ZAPPING-FIX\n"
                       + "الدقة: " + dm.widthPixels + "x" + dm.heightPixels + "\n"
                       + "Glide: " + (isGlideInstalled() ? "مثبت (com.tosmart.glide)" : "غير مثبت");
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
