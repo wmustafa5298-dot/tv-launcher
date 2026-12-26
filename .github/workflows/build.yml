@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 80; versionName '50.30-AUTOPLAY-PANEL' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 81; versionName '50.31-SEPARATE-PANEL-PLAYER' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1689,6 +1689,7 @@ jobs:
                   midCol.addView(text("Channel Tools", 14, 0xFF38BDF8, true));
 
                   final VLCVideoLayout previewView = new VLCVideoLayout(this);
+                  final MediaPlayer[] panelMp = new MediaPlayer[1];
                   final TextView panelInfo = text("---", 16, Color.WHITE, true);
                   final TextView panelSpeed = text("⬇ --", 14, 0xFF38BDF8, true);
 
@@ -1762,8 +1763,20 @@ jobs:
                           if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
                           IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
-                              vlcAttach(previewView);
-                              vlcPlay(ch.url);
+                              if (panelMp[0] == null) {
+                                  panelMp[0] = new MediaPlayer(getVlc());
+                                  panelMp[0].setEventListener(ev -> {
+                                      if (ev.type == MediaPlayer.Event.EncounteredError) {
+                                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show());
+                                      }
+                                  });
+                                  panelMp[0].attachViews(previewView, null, false, false);
+                              }
+                              panelMp[0].stop();
+                              Media pm = new Media(getVlc(), Uri.parse(ch.url));
+                              panelMp[0].setMedia(pm);
+                              pm.release();
+                              panelMp[0].play();
                               panelInfo.setText(String.format(Locale.US, "%03d   %s", selectedIdxRef[0] + 1, ch.name));
                           } catch (Exception e) {
                               Toast.makeText(MainActivity.this, "خطأ في تشغيل القناة", Toast.LENGTH_SHORT).show();
@@ -1779,6 +1792,7 @@ jobs:
                       if (filtered.isEmpty()) return;
                       int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
                       IptvChannel ch = filtered.get(idx);
+                      if (panelMp[0] != null) { try { panelMp[0].stop(); } catch (Exception ignored) {} }
                       vlcStopAndDetach();
                       if (prefs.getBoolean("use_external_player", false)) {
                           playIptvChannelListFullscreen(filtered, idx);
@@ -1913,7 +1927,10 @@ jobs:
                       rgbHandler.removeCallbacks(rgbTick);
                       rgbHandler.removeCallbacks(panelSpeedTick);
                       pendingChannelTemplateRefresh = null;
-                      vlcStopAndDetach();
+                      if (panelMp[0] != null) {
+                          try { panelMp[0].stop(); panelMp[0].detachViews(); panelMp[0].release(); } catch (Exception ignored) {}
+                          panelMp[0] = null;
+                      }
                   });
                   dlg.setContentView(root);
                   dlg.show();
