@@ -4006,10 +4006,50 @@ jobs:
                   return boxTile;
               }
 
+              // ===== مسجّل الأخطاء: يحفظ سبب أي crash ويعرضه عند فتح التطبيق التالي =====
+              static void installCrashLogger(final Context ctx) {
+                  final Thread.UncaughtExceptionHandler prev = Thread.getDefaultUncaughtExceptionHandler();
+                  Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+                      try {
+                          StringWriter sw = new StringWriter();
+                          e.printStackTrace(new PrintWriter(sw));
+                          try (FileWriter fw = new FileWriter(new File(ctx.getFilesDir(), "crash.txt"))) {
+                              fw.write(sw.toString());
+                          }
+                      } catch (Exception ignored) {}
+                      if (prev != null) prev.uncaughtException(t, e);
+                  });
+              }
+
+              void showLastCrashIfAny() {
+                  File cf = new File(getFilesDir(), "crash.txt");
+                  if (!cf.exists()) return;
+                  StringBuilder sb = new StringBuilder();
+                  try (BufferedReader br = new BufferedReader(new FileReader(cf))) {
+                      String line;
+                      while ((line = br.readLine()) != null && sb.length() < 3000) sb.append(line).append('\n');
+                  } catch (Exception ignored) {}
+                  cf.delete();
+                  TextView tv = new TextView(this);
+                  tv.setText(sb.toString());
+                  tv.setTextSize(11);
+                  tv.setTextColor(Color.WHITE);
+                  tv.setPadding(dp(16), dp(8), dp(16), dp(8));
+                  ScrollView sv = new ScrollView(this);
+                  sv.addView(tv);
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("سبب الخروج الأخير (صوّر هذه الشاشة وأرسلها)")
+                      .setView(sv)
+                      .setPositiveButton(tr("close"), null)
+                      .show();
+              }
+
               @Override protected void onCreate(Bundle state) {
                   super.onCreate(state);
+                  installCrashLogger(this);
                   prefs = getSharedPreferences("tv", 0);
                   liveFocusBorders.clear();
+                  showLastCrashIfAny();
 
                   FrameLayout outer = new FrameLayout(this);
                   outerRoot = outer;
