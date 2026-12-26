@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 76; versionName '50.26-PREVIEW-TOP' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 78; versionName '50.28-OK-OPENS-LIST' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1419,6 +1419,7 @@ jobs:
               LibVLC vlcLib = null;
               MediaPlayer vlcPlayer = null;
               VLCVideoLayout vlcAttached = null;
+              int listStartIdx = 0;
 
               LibVLC getVlc() {
                   if (vlcLib == null) {
@@ -1554,8 +1555,13 @@ jobs:
                       if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN) {
                           cur[0] = (cur[0] + 1) % n; play.run(); return true;
                       }
-                      if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER
-                          || k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU) {
+                      if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MENU) {
+                          listStartIdx = cur[0];
+                          fd.dismiss();
+                          openSavedChannelsDialog("ALL");
+                          return true;
+                      }
+                      if (k == KeyEvent.KEYCODE_INFO) {
                           if (bar.getVisibility() == View.VISIBLE) { h.removeCallbacks(hide); hide.run(); }
                           else showBar.run();
                           return true;
@@ -1640,8 +1646,9 @@ jobs:
                   leftHdr.setPadding(dp(4), 0, 0, dp(6));
                   leftCol.addView(leftHdr);
 
-                  final int[] selectedIdxRef = { 0 };
-                  final String[] selectedUrlRef = { filtered.get(0).url };
+                  final int[] selectedIdxRef = { Math.max(0, Math.min(filtered.size() - 1, listStartIdx)) };
+                  final String[] selectedUrlRef = { filtered.get(selectedIdxRef[0]).url };
+                  listStartIdx = 0;
 
                   final ListView lv = new ListView(this);
                   lv.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
@@ -1705,6 +1712,7 @@ jobs:
                   final Runnable rebuildList = () -> {
                       chAdapter.notifyDataSetChanged();
                       lv.setItemChecked(selectedIdxRef[0], true);
+                      lv.setSelection(selectedIdxRef[0]);
                   };
 
                   final Handler rgbHandler = new Handler(Looper.getMainLooper());
@@ -1871,11 +1879,8 @@ jobs:
                       rebuildList.run();
                       lv.setSelection(position);
 
-                      if (isDoubleOk) {
-                          openSelectedFullscreen.run();
-                      } else {
-                          playPreview.run();
-                      }
+                      // OK على القناة يفتحها مباشرة بملء الشاشة
+                      openSelectedFullscreen.run();
                   });
 
                   // منع تسرّب أزرار الريموت خارج القائمة عند أول/آخر قناة (كان يفتح الواجهة خلف الحوار)
