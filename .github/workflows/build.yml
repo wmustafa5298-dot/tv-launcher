@@ -4642,3 +4642,22 @@ jobs:
         with:
           name: shashti-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+       apps.add(a);
+                      }
+                  }
+              }
+          }
+          EOF
+      - name: Build debug APK
+        run: |
+          gradle :app:assembleDebug --console=plain > build.log 2>&1 || {
+            echo "=== FIRST ERRORS ==="
+            grep -nE "MainActivity\.java:[0-9]+: error:|symbol:|location:|FAILED|FAILURE:|AAPT:|mergeDebugResources|Execution failed for task" build.log | head -n 60
+            echo "=== TAIL LOG ==="
+            tail -n 60 build.log
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shashti-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
