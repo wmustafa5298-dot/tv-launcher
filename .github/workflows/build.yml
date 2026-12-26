@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 79; versionName '50.29-DEFAULT-INTERNAL' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 80; versionName '50.30-AUTOPLAY-PANEL' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1420,6 +1420,7 @@ jobs:
               MediaPlayer vlcPlayer = null;
               VLCVideoLayout vlcAttached = null;
               int listStartIdx = 0;
+              boolean openedFromFullscreen = false;
 
               LibVLC getVlc() {
                   if (vlcLib == null) {
@@ -1570,6 +1571,7 @@ jobs:
                       }
                       if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER || k == KeyEvent.KEYCODE_MENU) {
                           listStartIdx = cur[0];
+                          openedFromFullscreen = true;
                           fd.dismiss();
                           openSavedChannelsDialog("ALL");
                           return true;
@@ -1661,6 +1663,8 @@ jobs:
 
                   final int[] selectedIdxRef = { Math.max(0, Math.min(filtered.size() - 1, listStartIdx)) };
                   final String[] selectedUrlRef = { filtered.get(selectedIdxRef[0]).url };
+                  final boolean autoPlayNow = openedFromFullscreen;
+                  openedFromFullscreen = false;
                   listStartIdx = 0;
 
                   final ListView lv = new ListView(this);
@@ -1915,6 +1919,7 @@ jobs:
                   dlg.show();
                   rgbHandler.postDelayed(rgbTick, 80L);
                   rgbHandler.postDelayed(panelSpeedTick, 1000L);
+                  if (autoPlayNow) playPreview.run();
                   lv.requestFocus();
               }
 
