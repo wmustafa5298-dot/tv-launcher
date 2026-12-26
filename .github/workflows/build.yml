@@ -181,6 +181,8 @@ jobs:
               private TextView chTitle;
               private TextView srcBadge;
               private TextView metaTv;
+              private TextView timeTv;
+              private TextView dateTv;
 
               private ArrayList<String> titles = new ArrayList<>();
               private ArrayList<String> urls = new ArrayList<>();
@@ -314,6 +316,16 @@ jobs:
                   metaTv.setTextSize(12);
                   botRow.addView(metaTv, new LinearLayout.LayoutParams(0, -2, 1f));
 
+                  Button prevBtn = new Button(this);
+                  prevBtn.setText("◀");
+                  prevBtn.setOnClickListener(v -> playIndex(currentIndex - 1));
+                  botRow.addView(prevBtn);
+
+                  Button nextBtn = new Button(this);
+                  nextBtn.setText("▶");
+                  nextBtn.setOnClickListener(v -> playIndex(currentIndex + 1));
+                  botRow.addView(nextBtn);
+
                   Button extBtn = new Button(this);
                   extBtn.setText("خارجي");
                   extBtn.setOnClickListener(v -> {
@@ -377,6 +389,8 @@ jobs:
                   chNum.setText(String.format(Locale.US, "%03d", currentIndex + 1));
                   chTitle.setText(title);
                   srcBadge.setText(source);
+                  if (timeTv != null) timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
+                  if (dateTv != null) dateTv.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date()));
                   metaTv.setText("[" + source + "]  ▲/▼: Switch Channel  •  OK: InfoBar  •  BACK: Exit");
 
                   showInfoBarTemporarily();
@@ -1552,7 +1566,7 @@ jobs:
 
                   final Runnable playPreview = new Runnable() {
                       @Override public void run() {
-                          if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
+                          if (!dlg.isShowing() || selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
                           IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
                               if (previewPlayer[0] == null) {
@@ -1614,11 +1628,15 @@ jobs:
                   delBtn.setOnClickListener(v -> {
                       int idx = selectedIdxRef[0];
                       if (idx >= 0 && idx < filtered.size()) {
-                          IptvChannel target = filtered.get(idx);
-                          filtered.remove(idx);
+                          IptvChannel target = filtered.remove(idx);
                           List<IptvChannel> updatedAll = new ArrayList<>();
+                          boolean removedOne = false;
                           for (IptvChannel c : all) {
-                              if (c != target) updatedAll.add(c);
+                              if (!removedOne && c.name.equals(target.name) && c.url.equals(target.url) && c.source.equals(target.source)) {
+                                  removedOne = true;
+                                  continue;
+                              }
+                              updatedAll.add(c);
                           }
                           saveIptvChannels(updatedAll);
                           if (!filtered.isEmpty()) {
@@ -1693,7 +1711,7 @@ jobs:
                   });
                   dlg.setContentView(root);
                   dlg.show();
-                  rgbHandler.postDelayed(rgbTick, 120L);
+                  rgbHandler.postDelayed(rgbTick, 260L);
                   lv.requestFocus();
                   schedulePreview.run();
               }
