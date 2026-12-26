@@ -4599,7 +4599,7 @@ jobs:
           }
           EOF
           - name: Patch InternalPlayerActivity and MainActivity
-          run:| 
+          run: | 
           python3 - <<'PY'
           import re
           from pathlib import Path
