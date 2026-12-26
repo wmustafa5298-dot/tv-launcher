@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 72; versionName '50.22-FULLSCREEN-DOUBLE' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 73; versionName '50.23-LIBVLC' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -98,6 +98,7 @@ jobs:
               implementation 'androidx.media3:media3-exoplayer:1.4.1'
               implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
               implementation 'androidx.media3:media3-ui:1.4.1'
+              implementation 'org.videolan.android:libvlc-all:3.7.6'
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -482,6 +483,10 @@ jobs:
           import java.util.*;
           import org.json.JSONArray;
           import org.json.JSONObject;
+          import org.videolan.libvlc.LibVLC;
+          import org.videolan.libvlc.Media;
+          import org.videolan.libvlc.MediaPlayer;
+          import org.videolan.libvlc.util.VLCVideoLayout;
 
           public class MainActivity extends Activity {
               static class App { String pkg, name; Drawable icon; Intent intent; }
@@ -1398,12 +1403,59 @@ jobs:
                   }
               }
 
+              // ===== libVLC: مشغل داخلي يعتمد على ترميز برمجي عند الحاجة =====
+              LibVLC vlcLib = null;
+              MediaPlayer vlcPlayer = null;
+              VLCVideoLayout vlcAttached = null;
+
+              LibVLC getVlc() {
+                  if (vlcLib == null) {
+                      ArrayList<String> args = new ArrayList<>();
+                      args.add("--network-caching=3000");
+                      vlcLib = new LibVLC(this, args);
+                  }
+                  return vlcLib;
+              }
+
+              void vlcAttach(VLCVideoLayout layout) {
+                  if (vlcPlayer == null) {
+                      vlcPlayer = new MediaPlayer(getVlc());
+                      vlcPlayer.setEventListener(ev -> {
+                          if (ev.type == MediaPlayer.Event.EncounteredError) {
+                              runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show());
+                          }
+                      });
+                  }
+                  if (vlcAttached != layout) {
+                      if (vlcAttached != null) vlcPlayer.detachViews();
+                      vlcPlayer.attachViews(layout, null, false, false);
+                      vlcAttached = layout;
+                  }
+              }
+
+              void vlcPlay(String url) {
+                  Media m = new Media(getVlc(), Uri.parse(url));
+                  vlcPlayer.setMedia(m);
+                  m.release();
+                  vlcPlayer.play();
+              }
+
+              void vlcStopAndDetach() {
+                  if (vlcPlayer != null) {
+                      try { vlcPlayer.stop(); } catch (Exception ignored) {}
+                      if (vlcAttached != null) {
+                          try { vlcPlayer.detachViews(); } catch (Exception ignored) {}
+                          vlcAttached = null;
+                      }
+                  }
+              }
+
               void openInternalFullscreen(final String url, final String title) {
                   final Dialog fd = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
                   FrameLayout f = new FrameLayout(this);
                   f.setBackgroundColor(Color.BLACK);
-                  final VideoView vv = new VideoView(this);
-                  f.addView(vv, new FrameLayout.LayoutParams(-1, -1));
+                  final VLCVideoLayout vl = new VLCVideoLayout(this);
+                  f.addView(vl, new FrameLayout.LayoutParams(-1, -1));
                   TextView t = text(title, 18, Color.WHITE, true);
                   t.setPadding(dp(20), dp(10), dp(20), dp(10));
                   t.setBackgroundColor(0x99000000);
@@ -1416,15 +1468,14 @@ jobs:
                       if (k == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP) { fd.dismiss(); return true; }
                       return false;
                   });
-                  fd.setOnDismissListener(d -> vv.stopPlayback());
-                  vv.setOnPreparedListener(mp -> vv.start());
-                  vv.setOnErrorListener((mp, what, extra) -> {
-                      Toast.makeText(MainActivity.this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show();
-                      return true;
-                  });
-                  vv.setVideoURI(Uri.parse(url));
+                  fd.setOnDismissListener(d -> vlcStopAndDetach());
                   fd.show();
-                  vv.requestFocus();
+                  try {
+                      vlcAttach(vl);
+                      vlcPlay(url);
+                  } catch (Exception e) {
+                      Toast.makeText(this, "تعذر تشغيل القناة", Toast.LENGTH_SHORT).show();
+                  }
               }
 
               void openSavedChannelsDialog(final String filterSource) {
@@ -1523,8 +1574,7 @@ jobs:
                   midLp.setMargins(dp(10), 0, dp(10), 0);
                   midCol.addView(text("Channel Tools", 14, 0xFF38BDF8, true));
 
-                  final VideoView previewView = new VideoView(this);
-                  previewView.setBackgroundColor(Color.BLACK);
+                  final VLCVideoLayout previewView = new VLCVideoLayout(this);
 
                   final BaseAdapter chAdapter = new BaseAdapter() {
                       @Override public int getCount() { return filtered.size(); }
@@ -1581,13 +1631,8 @@ jobs:
                           if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
                           IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
-                              previewView.stopPlayback();
-                              previewView.setOnPreparedListener(mp -> previewView.start());
-                              previewView.setOnErrorListener((mp, what, extra) -> {
-                                  Toast.makeText(MainActivity.this, "تعذر تشغيل القناة داخل اللانشر", Toast.LENGTH_SHORT).show();
-                                  return true;
-                              });
-                              previewView.setVideoURI(Uri.parse(ch.url));
+                              vlcAttach(previewView);
+                              vlcPlay(ch.url);
                           } catch (Exception e) {
                               Toast.makeText(MainActivity.this, "خطأ في تشغيل القناة", Toast.LENGTH_SHORT).show();
                           }
@@ -1602,7 +1647,7 @@ jobs:
                       if (filtered.isEmpty()) return;
                       int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
                       IptvChannel ch = filtered.get(idx);
-                      previewView.stopPlayback();
+                      vlcStopAndDetach();
                       if (prefs.getBoolean("use_external_player", true)) {
                           playIptvChannelListFullscreen(filtered, idx);
                       } else {
@@ -1725,7 +1770,7 @@ jobs:
                   dlg.setOnDismissListener(d -> {
                       rgbHandler.removeCallbacks(rgbTick);
                       pendingChannelTemplateRefresh = null;
-                      previewView.stopPlayback();
+                      vlcStopAndDetach();
                   });
                   dlg.setContentView(root);
                   dlg.show();
@@ -4236,6 +4281,8 @@ jobs:
               }
 
               @Override protected void onDestroy() {
+                  try { vlcStopAndDetach(); if (vlcPlayer != null) vlcPlayer.release(); if (vlcLib != null) vlcLib.release(); } catch (Exception ignored) {}
+                  vlcPlayer = null; vlcLib = null;
                   if (glassSettingsDialog != null && glassSettingsDialog.isShowing()) {
                       glassSettingsDialog.dismiss();
                   }
