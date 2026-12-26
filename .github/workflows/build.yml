@@ -4641,5 +4641,3 @@ jobs:
         with:
           name: shashti-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-
-16
