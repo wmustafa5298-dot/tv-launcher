@@ -377,8 +377,6 @@ jobs:
                   chNum.setText(String.format(Locale.US, "%03d", currentIndex + 1));
                   chTitle.setText(title);
                   srcBadge.setText(source);
-                  if (timeTv != null) timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
-                  if (dateTv != null) dateTv.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date()));
                   metaTv.setText("[" + source + "]  ▲/▼: Switch Channel  •  OK: InfoBar  •  BACK: Exit");
 
                   showInfoBarTemporarily();
