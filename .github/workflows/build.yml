@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 66; versionName '50.16-IPTV-RGB-ZAPPING-PRO' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 65; versionName '50.15-IPTV-RGB-ZAPPING' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -181,8 +181,6 @@ jobs:
               private TextView chTitle;
               private TextView srcBadge;
               private TextView metaTv;
-              private TextView timeTv;
-              private TextView dateTv;
 
               private ArrayList<String> titles = new ArrayList<>();
               private ArrayList<String> urls = new ArrayList<>();
@@ -296,10 +294,12 @@ jobs:
                   clockCol.setGravity(Gravity.END);
                   clockCol.setPadding(24, 0, 0, 0);
                   TextView timeTv = new TextView(this);
+                  timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
                   timeTv.setTextColor(Color.WHITE);
                   timeTv.setTextSize(16);
                   clockCol.addView(timeTv);
                   TextView dateTv = new TextView(this);
+                  dateTv.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date()));
                   dateTv.setTextColor(0xFFCBD5E1);
                   dateTv.setTextSize(12);
                   clockCol.addView(dateTv);
@@ -315,16 +315,6 @@ jobs:
                   metaTv.setTextColor(0xFF94A3B8);
                   metaTv.setTextSize(12);
                   botRow.addView(metaTv, new LinearLayout.LayoutParams(0, -2, 1f));
-
-                  Button prevBtn = new Button(this);
-                  prevBtn.setText("◀");
-                  prevBtn.setOnClickListener(v -> playIndex(currentIndex - 1));
-                  botRow.addView(prevBtn);
-
-                  Button nextBtn = new Button(this);
-                  nextBtn.setText("▶");
-                  nextBtn.setOnClickListener(v -> playIndex(currentIndex + 1));
-                  botRow.addView(nextBtn);
 
                   Button extBtn = new Button(this);
                   extBtn.setText("خارجي");
@@ -354,14 +344,8 @@ jobs:
                   root.setOnClickListener(v -> toggleInfoBar());
                   setContentView(root);
 
-                  try {
-                      player = new ExoPlayer.Builder(this).build();
-                      playerView.setPlayer(player);
-                  } catch (Exception pe) {
-                      Toast.makeText(this, "تعذر تهيئة المشغل الداخلي", Toast.LENGTH_LONG).show();
-                      finish();
-                      return;
-                  }
+                  player = new ExoPlayer.Builder(this).build();
+                  playerView.setPlayer(player);
                   player.addListener(new Player.Listener() {
                       @Override
                       public void onPlayerError(PlaybackException error) {
@@ -395,8 +379,6 @@ jobs:
                   chNum.setText(String.format(Locale.US, "%03d", currentIndex + 1));
                   chTitle.setText(title);
                   srcBadge.setText(source);
-                  if (timeTv != null) timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
-                  if (dateTv != null) dateTv.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date()));
                   metaTv.setText("[" + source + "]  ▲/▼: Switch Channel  •  OK: InfoBar  •  BACK: Exit");
 
                   showInfoBarTemporarily();
@@ -483,6 +465,8 @@ jobs:
           import android.view.*;
           import android.widget.*;
           import androidx.media3.common.MediaItem;
+          import androidx.media3.common.PlaybackException;
+          import androidx.media3.common.Player;
           import androidx.media3.exoplayer.ExoPlayer;
           import androidx.media3.ui.PlayerView;
           import java.io.*;
@@ -1374,12 +1358,8 @@ jobs:
                       .setNegativeButton(tr("close"), null)
                       .show();
               }
+
               void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
-                  try {
-                  if (list == null || list.isEmpty()) {
-                      Toast.makeText(this, "لا توجد قنوات للتشغيل", Toast.LENGTH_SHORT).show();
-                      return;
-                  }
                   if (list == null || list.isEmpty()) return;
                   ArrayList<String> titles = new ArrayList<>();
                   ArrayList<String> urls = new ArrayList<>();
@@ -1410,11 +1390,6 @@ jobs:
               }
 
               void openSavedChannelsDialog(final String filterSource) {
-                  openSavedChannelsDialog(filterSource, true);
-              }
-
-              void openSavedChannelsDialog(final String filterSource, final boolean directFullscreen) {
-              try {
                   final List<IptvChannel> all = loadIptvChannels();
                   final List<IptvChannel> filtered = new ArrayList<>();
                   for (IptvChannel c : all) {
@@ -1430,11 +1405,6 @@ jobs:
                           .setNeutralButton("فتح Glide", (d, w) -> launchGlideAction("channel_editor", () -> launchChannel("البث المباشر")))
                           .setNegativeButton(tr("close"), null)
                           .show();
-                      return;
-                  }
-
-                  if (directFullscreen) {
-                      playIptvChannelListFullscreen(filtered, 0);
                       return;
                   }
 
@@ -1496,8 +1466,6 @@ jobs:
 
                   final ListView lv = new ListView(this);
                   lv.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
-                  lv.setSelector(new ColorDrawable(Color.TRANSPARENT));
-                  lv.setDrawSelectorOnTop(false);
                   lv.setDivider(new ColorDrawable(0x18FFFFFF));
                   lv.setDividerHeight(1);
                   leftCol.addView(lv, new LinearLayout.LayoutParams(-1, 0, 1f));
@@ -1519,9 +1487,7 @@ jobs:
                   previewView.setUseController(false);
                   previewView.setBackgroundColor(Color.BLACK);
 
-                  final Handler previewHandler = new Handler(Looper.getMainLooper());
-                  final int[] lastRenderedActive = { -1 };
-
+                  final Runnable[] rebuildListRef = new Runnable[1];
                   final Runnable rebuildList = new Runnable() {
                       @Override public void run() {
                           List<String> rows = new ArrayList<>();
@@ -1537,33 +1503,28 @@ jobs:
                                   tv.setTextSize(14);
                                   tv.setSingleLine();
                                   tv.setEllipsize(TextUtils.TruncateAt.END);
-                                  tv.setPadding(dp(14), dp(10), dp(14), dp(10));
                                   if (position == activePos) {
                                       float hue = (SystemClock.uptimeMillis() % 3600L) / 3600f * 360f;
                                       int rgb = Color.HSVToColor(new float[] { hue, 0.95f, 1.0f });
                                       GradientDrawable g = new GradientDrawable(
                                           GradientDrawable.Orientation.LEFT_RIGHT,
-                                          new int[] { 0xCC38BDF8, 0x991E293B, 0xCC0EA5E9 }
+                                          new int[] { 0x66FFFFFF, 0x33000000 }
                                       );
-                                      g.setCornerRadius(dp(10));
+                                      g.setCornerRadius(dp(8));
                                       g.setStroke(dp(2), rgb);
                                       v.setBackground(g);
-                                      tv.setTypeface(Typeface.DEFAULT_BOLD);
                                   } else {
-                                      v.setBackgroundColor(Color.TRANSPARENT);
-                                      tv.setTypeface(Typeface.DEFAULT);
+                                      v.setBackgroundColor(0xB306080D);
                                   }
                                   return v;
                               }
                           };
                           lv.setAdapter(ad);
                           lv.setItemChecked(activePos, true);
-                          if (lastRenderedActive[0] != activePos) {
-                              lv.smoothScrollToPosition(activePos);
-                              lastRenderedActive[0] = activePos;
-                          }
+                          lv.setSelection(activePos);
                       }
                   };
+                  rebuildListRef[0] = rebuildList;
 
                   final Handler rgbHandler = new Handler(Looper.getMainLooper());
                   final Runnable rgbTick = new Runnable() {
@@ -1572,36 +1533,36 @@ jobs:
                           if (lv.getAdapter() instanceof BaseAdapter) {
                               ((BaseAdapter) lv.getAdapter()).notifyDataSetChanged();
                           }
-                          rgbHandler.postDelayed(this, 120L);
+                          rgbHandler.postDelayed(this, 80L);
                       }
                   };
 
                   final Runnable playPreview = new Runnable() {
                       @Override public void run() {
-                          if (!dlg.isShowing() || selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
+                          if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
                           IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
                               if (previewPlayer[0] == null) {
                                   previewPlayer[0] = new ExoPlayer.Builder(MainActivity.this).build();
+                                  previewPlayer[0].addListener(new Player.Listener() {
+                                      @Override public void onPlayerError(PlaybackException error) {
+                                          runOnUiThread(() -> Toast.makeText(MainActivity.this, "تعذر تشغيل معاينة القناة", Toast.LENGTH_SHORT).show());
+                                      }
+                                  });
                                   previewView.setPlayer(previewPlayer[0]);
                               }
                               previewPlayer[0].setMediaItem(MediaItem.fromUri(Uri.parse(ch.url)));
                               previewPlayer[0].prepare();
                               previewPlayer[0].play();
-                          } catch (Exception ignored) {}
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "خطأ في المعاينة", Toast.LENGTH_SHORT).show();
+                          }
                       }
-                  };
-
-                  final Runnable schedulePreview = () -> {
-                      previewHandler.removeCallbacks(playPreview);
-                      previewHandler.postDelayed(playPreview, 350L);
                   };
 
                   Button playBtn = new Button(this);
                   playBtn.setText("Play Fullscreen");
                   playBtn.setOnClickListener(v -> {
-                      previewHandler.removeCallbacks(playPreview);
-                      if (previewPlayer[0] != null) previewPlayer[0].stop();
                       dlg.dismiss();
                       playIptvChannelListFullscreen(filtered, selectedIdxRef[0]);
                   });
@@ -1640,17 +1601,8 @@ jobs:
                   delBtn.setOnClickListener(v -> {
                       int idx = selectedIdxRef[0];
                       if (idx >= 0 && idx < filtered.size()) {
-                          IptvChannel target = filtered.remove(idx);
-                          List<IptvChannel> updatedAll = new ArrayList<>();
-                          boolean removedOne = false;
-                          for (IptvChannel c : all) {
-                              if (!removedOne && c.name.equals(target.name) && c.url.equals(target.url) && c.source.equals(target.source)) {
-                                  removedOne = true;
-                                  continue;
-                              }
-                              updatedAll.add(c);
-                          }
-                          saveIptvChannels(updatedAll);
+                          filtered.remove(idx);
+                          saveIptvChannels(filtered);
                           if (!filtered.isEmpty()) {
                               selectedIdxRef[0] = Math.max(0, Math.min(idx, filtered.size() - 1));
                               selectedUrlRef[0] = filtered.get(selectedIdxRef[0]).url;
@@ -1682,25 +1634,10 @@ jobs:
 
                   page.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
-                  lv.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                      @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                          if (position < 0 || position >= filtered.size()) return;
-                          selectedIdxRef[0] = position;
-                          selectedUrlRef[0] = filtered.get(position).url;
-                          if (lv.getAdapter() instanceof BaseAdapter) {
-                              ((BaseAdapter) lv.getAdapter()).notifyDataSetChanged();
-                          }
-                          schedulePreview.run();
-                      }
-                      @Override public void onNothingSelected(AdapterView<?> parent) {}
-                  });
-
                   lv.setOnItemClickListener((parent, view, position, id) -> {
                       if (position < 0 || position >= filtered.size()) return;
                       String clickedUrl = filtered.get(position).url;
                       if (position == selectedIdxRef[0] && clickedUrl.equals(selectedUrlRef[0])) {
-                          previewHandler.removeCallbacks(playPreview);
-                          if (previewPlayer[0] != null) previewPlayer[0].stop();
                           dlg.dismiss();
                           playIptvChannelListFullscreen(filtered, position);
                           return;
@@ -1708,12 +1645,11 @@ jobs:
                       selectedIdxRef[0] = position;
                       selectedUrlRef[0] = clickedUrl;
                       rebuildList.run();
-                      schedulePreview.run();
+                      playPreview.run();
                   });
 
                   rebuildList.run();
                   dlg.setOnDismissListener(d -> {
-                      previewHandler.removeCallbacks(playPreview);
                       rgbHandler.removeCallbacks(rgbTick);
                       pendingChannelTemplateRefresh = null;
                       if (previewPlayer[0] != null) {
@@ -1723,11 +1659,9 @@ jobs:
                   });
                   dlg.setContentView(root);
                   dlg.show();
-                  rgbHandler.postDelayed(rgbTick, 260L);
+                  rgbHandler.postDelayed(rgbTick, 80L);
                   lv.requestFocus();
-                  schedulePreview.run();
               }
-            }
 
               void openGlideActionConfigDialog() {
                   final String[] keys = { "install", "channel_editor", "settings", "dvb_s2", "network" };
@@ -3214,7 +3148,6 @@ jobs:
                   View[] rows = new View[] {
                       rLang,
                       appleGlassRow("قوائم IPTV (Xtream / M3U / Stalker)", String.valueOf(loadIptvChannels().size()), this::openInstallIptvMenu),
-                      appleGlassRow("محرر القنوات (Channel Editor)", String.valueOf(loadIptvChannels().size()), () -> { dlg.dismiss(); openSavedChannelsDialog("ALL", false); }),
                       appleGlassRow(tr("other"), "Glide", this::openGlideActionConfigDialog),
                       appleGlassRow("اختبار فتح Glide", resolveGlidePackage(), this::openGlideTestDialog),
                       appleGlassRow(tr("splash_toggle"), showWelcomeSplash() ? tr("on") : tr("off"), () -> {
@@ -4621,7 +4554,7 @@ jobs:
                           a.pkg = pkg;
                           a.name = r.loadLabel(pm).toString();
                           a.icon = r.loadIcon(pm);
-                          a.intent = new Intent(Intent.ACTION_MAIN).addCategory(c).setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          a.intent = new Intent(q).setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                           apps.add(a);
                       }
                   }
