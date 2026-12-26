@@ -354,8 +354,14 @@ jobs:
                   root.setOnClickListener(v -> toggleInfoBar());
                   setContentView(root);
 
-                  player = new ExoPlayer.Builder(this).build();
-                  playerView.setPlayer(player);
+                  try {
+                      player = new ExoPlayer.Builder(this).build();
+                      playerView.setPlayer(player);
+                  } catch (Exception pe) {
+                      Toast.makeText(this, "تعذر تهيئة المشغل الداخلي", Toast.LENGTH_LONG).show();
+                      finish();
+                      return;
+                  }
                   player.addListener(new Player.Listener() {
                       @Override
                       public void onPlayerError(PlaybackException error) {
@@ -1369,6 +1375,11 @@ jobs:
                       .show();
               }
               void playIptvChannelListFullscreen(List<IptvChannel> list, int startIndex) {
+                  try {
+                  if (list == null || list.isEmpty()) {
+                      Toast.makeText(this, "لا توجد قنوات للتشغيل", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
                   if (list == null || list.isEmpty()) return;
                   ArrayList<String> titles = new ArrayList<>();
                   ArrayList<String> urls = new ArrayList<>();
@@ -1403,6 +1414,7 @@ jobs:
               }
 
               void openSavedChannelsDialog(final String filterSource, final boolean directFullscreen) {
+              try {
                   final List<IptvChannel> all = loadIptvChannels();
                   final List<IptvChannel> filtered = new ArrayList<>();
                   for (IptvChannel c : all) {
@@ -4618,17 +4630,6 @@ jobs:
       - name: Build debug APK
         run: |
           gradle :app:assembleDebug --console=plain > build.log 2>&1 || {
-            echo "=== FIRST ERRORS ==="
-            grep -nE "MainActivity\.java:[0-9]+: error:|symbol:|location:|FAILED|FAILURE:|AAPT:|mergeDebugResources|Execution failed for task" build.log | head -n 60
-            echo "=== TAIL LOG ==="
-            tail -n 60 build.log
-            exit 1
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shashti-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-pp:assembleDebug --console=plain > build.log 2>&1 || {
             echo "=== FIRST ERRORS ==="
             grep -nE "MainActivity\.java:[0-9]+: error:|symbol:|location:|FAILED|FAILURE:|AAPT:|mergeDebugResources|Execution failed for task" build.log | head -n 60
             echo "=== TAIL LOG ==="
