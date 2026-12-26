@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 35
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 66; versionName '50.16-IPTV-RGB-ZAPPING-FIX' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 67; versionName '50.17-IPTV-PLAYER-GUARD' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -196,6 +196,7 @@ jobs:
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
 
+                  try { new java.io.File(getFilesDir(), "player_running").createNewFile(); } catch (Exception ignored) {}
                   ArrayList<String> tExtra = getIntent().getStringArrayListExtra(EXTRA_TITLES);
                   ArrayList<String> uExtra = getIntent().getStringArrayListExtra(EXTRA_URLS);
                   ArrayList<String> sExtra = getIntent().getStringArrayListExtra(EXTRA_SOURCES);
@@ -344,7 +345,9 @@ jobs:
                   root.setOnClickListener(v -> toggleInfoBar());
                   setContentView(root);
 
-                  player = new ExoPlayer.Builder(this).build();
+                  player = new ExoPlayer.Builder(this)
+                      .setRenderersFactory(new androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+                      .build();
                   playerView.setPlayer(player);
                   player.addListener(new Player.Listener() {
                       @Override
@@ -440,6 +443,7 @@ jobs:
 
               @Override
               protected void onDestroy() {
+                  new java.io.File(getFilesDir(), "player_running").delete();
                   handler.removeCallbacks(hideInfoBarRunnable);
                   if (player != null) {
                       player.release();
@@ -4022,6 +4026,11 @@ jobs:
               }
 
               void showLastCrashIfAny() {
+                  File marker = new File(getFilesDir(), "player_running");
+                  if (marker.exists()) {
+                      marker.delete();
+                      Toast.makeText(this, "توقف المشغل الداخلي فجأة (غالباً بسبب ترميز الفيديو). جرّب قناة أخرى", Toast.LENGTH_LONG).show();
+                  }
                   File cf = new File(getFilesDir(), "crash.txt");
                   if (!cf.exists()) return;
                   StringBuilder sb = new StringBuilder();
@@ -4624,25 +4633,6 @@ jobs:
                           a.icon = r.loadIcon(pm);
                           a.intent = new Intent(q).setClassName(pkg, r.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                           apps.add(a);
-                      }
-                  }
-              }
-          }
-          EOF
-      - name: Build debug APK
-        run: |
-          gradle :app:assembleDebug --console=plain > build.log 2>&1 || {
-            echo "=== FIRST ERRORS ==="
-            grep -nE "MainActivity\.java:[0-9]+: error:|symbol:|location:|FAILED|FAILURE:|AAPT:|mergeDebugResources|Execution failed for task" build.log | head -n 60
-            echo "=== TAIL LOG ==="
-            tail -n 60 build.log
-            exit 1
-          }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shashti-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-       apps.add(a);
                       }
                   }
               }
