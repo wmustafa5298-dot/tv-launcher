@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 75; versionName '50.25-LAYOUT-INFOBAR' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 76; versionName '50.26-PREVIEW-TOP' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -573,6 +573,17 @@ jobs:
 
               static final int[] POSTER_RADIUS_VALUES = { 2, 4, 10, 16 };
               static final float[] POSTER_DIM_VALUES = { 1.0f, 0.92f, 0.82f, 0.70f };
+
+              // إطار بنسبة 16:9 ثابتة، يضمن أن الفيديو يملأ المكان أعلى اللوحة
+              static class AspectFrame extends FrameLayout {
+                  AspectFrame(Context c) { super(c); }
+                  @Override protected void onMeasure(int wSpec, int hSpec) {
+                      int w = MeasureSpec.getSize(wSpec);
+                      int h = w * 9 / 16;
+                      super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                                      MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
+                  }
+              }
 
               interface AnimStep { void onProgress(float t); }
 
@@ -1805,13 +1816,19 @@ jobs:
                   LinearLayout rightCol = box(true, false);
                   rightCol.setBackgroundColor(0xD9090C14);
                   rightCol.setPadding(dp(10), dp(10), dp(10), dp(10));
-                  rightCol.addView(previewView, new LinearLayout.LayoutParams(-1, dp(270)));
+                  AspectFrame vidWrap = new AspectFrame(this);
+                  vidWrap.addView(previewView, new FrameLayout.LayoutParams(-1, -1));
+                  rightCol.addView(vidWrap, new LinearLayout.LayoutParams(-1, -2));
+                  panelSpeed.setBackgroundColor(0xFF1D4ED8);
+                  panelSpeed.setTextColor(Color.WHITE);
+                  panelSpeed.setTextSize(15);
+                  panelSpeed.setPadding(dp(12), dp(8), dp(12), dp(8));
+                  rightCol.addView(panelSpeed, new LinearLayout.LayoutParams(-1, -2));
                   LinearLayout infoCard = box(true, false);
                   infoCard.setPadding(dp(14), dp(12), dp(14), dp(12));
                   infoCard.setBackgroundColor(0xE6111827);
                   infoCard.addView(text("معلومات القناة", 12, 0xFF94A3B8, false));
                   infoCard.addView(panelInfo);
-                  infoCard.addView(panelSpeed);
                   rightCol.addView(infoCard, new LinearLayout.LayoutParams(-1, 0, 1f));
                   cols.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1.0f));
 
