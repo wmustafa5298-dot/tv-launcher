@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 92; versionName '50.42-SIZE-OPT' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 93; versionName '50.43-CLIPBOX' }
 
               // Produce a smaller APK for each CPU architecture instead of bundling
               // every native VLC binary into one very large APK.
@@ -2141,6 +2141,7 @@ jobs:
 
               // ===== واجهة شاشتي سينما =====
               interface ShowList { void show(List<IptvChannel> l, String title); }
+              interface BrandList { void show(String[] brands, String title); }
 
               GradientDrawable ring(boolean on) {
                   GradientDrawable g = new GradientDrawable();
