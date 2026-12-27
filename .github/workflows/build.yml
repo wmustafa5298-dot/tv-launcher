@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 86; versionName '50.36-SECTIONS' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 87; versionName '50.37-NO-FREEZE' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1674,21 +1674,36 @@ jobs:
                   }
               }
 
+              final java.util.concurrent.ExecutorService vlcPool = java.util.concurrent.Executors.newCachedThreadPool();
+              boolean vlcUsed = false;
+
+              void dropPlayer(final MediaPlayer mp) {
+                  if (mp == null) return;
+                  try { mp.setEventListener(null); mp.detachViews(); } catch (Exception ignored) {}
+                  vlcPool.execute(() -> {
+                      try { mp.stop(); mp.release(); } catch (Exception ignored) {}
+                  });
+              }
+
               void vlcPlay(String url) {
+                  if (vlcUsed) {
+                      VLCVideoLayout layout = vlcAttached;
+                      vlcStopAndDetach();
+                      vlcAttach(layout);
+                  }
+                  prefs.edit().putString("last_url", url).apply();
                   Media m = new Media(getVlc(), Uri.parse(url));
                   vlcPlayer.setMedia(m);
                   m.release();
                   vlcPlayer.play();
+                  vlcUsed = true;
               }
 
               void vlcStopAndDetach() {
-                  if (vlcPlayer != null) {
-                      try { vlcPlayer.stop(); } catch (Exception ignored) {}
-                      if (vlcAttached != null) {
-                          try { vlcPlayer.detachViews(); } catch (Exception ignored) {}
-                          vlcAttached = null;
-                      }
-                  }
+                  dropPlayer(vlcPlayer);
+                  vlcPlayer = null;
+                  vlcAttached = null;
+                  vlcUsed = false;
               }
 
               void openInternalFullscreen(final List<IptvChannel> list, int startIdx) {
@@ -2093,7 +2108,20 @@ jobs:
                   final ListView lv = new ListView(this);
                   lv.setBackgroundColor(0xB3101418);
                   lv.setDivider(null);
-                  lv.setSelector(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF0555B63, 0xC0777D85 }));
+                  final GradientDrawable sel = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF0555B63, 0xC0777D85 });
+                  sel.setCornerRadius(dp(8));
+                  lv.setSelector(sel);
+                  final Handler rgb = new Handler(Looper.getMainLooper());
+                  final Runnable rgbSel = new Runnable() {
+                      @Override public void run() {
+                          float hue = (SystemClock.uptimeMillis() % 3600L) / 10f;
+                          sel.setStroke(dp(3), Color.HSVToColor(new float[] { hue, 0.95f, 1f }));
+                          lv.invalidate();
+                          rgb.postDelayed(this, 80L);
+                      }
+                  };
+                  md.setOnDismissListener(d -> rgb.removeCallbacksAndMessages(null));
+                  rgb.post(rgbSel);
                   final BaseAdapter ad = new BaseAdapter() {
                       @Override public int getCount() { return shown.size(); }
                       @Override public Object getItem(int p) { return shown.get(p); }
@@ -2219,6 +2247,12 @@ jobs:
                       return;
                   }
 
+                  if (listStartIdx == 0) {
+                      String last = prefs.getString("last_url", "");
+                      for (int i = 0; i < filtered.size(); i++) {
+                          if (filtered.get(i).url.equals(last)) { listStartIdx = i; break; }
+                      }
+                  }
                   if (chTemplate() == 1 && !forceClassicList && !prefs.getBoolean("use_external_player", false)) {
                       openListOnStart = true;
                       openInternalFullscreen(filtered, listStartIdx);
@@ -2383,6 +2417,9 @@ jobs:
                           if (selectedIdxRef[0] < 0 || selectedIdxRef[0] >= filtered.size()) return;
                           IptvChannel ch = filtered.get(selectedIdxRef[0]);
                           try {
+                              dropPlayer(panelMp[0]);
+                              panelMp[0] = null;
+                              prefs.edit().putString("last_url", ch.url).apply();
                               if (panelMp[0] == null) {
                                   panelMp[0] = new MediaPlayer(getVlc());
                                   panelMp[0].setEventListener(ev -> {
@@ -2392,7 +2429,6 @@ jobs:
                                   });
                                   panelMp[0].attachViews(previewView, null, false, false);
                               }
-                              panelMp[0].stop();
                               Media pm = new Media(getVlc(), Uri.parse(ch.url));
                               panelMp[0].setMedia(pm);
                               pm.release();
@@ -2412,7 +2448,8 @@ jobs:
                       if (filtered.isEmpty()) return;
                       int idx = Math.max(0, Math.min(filtered.size() - 1, selectedIdxRef[0]));
                       IptvChannel ch = filtered.get(idx);
-                      if (panelMp[0] != null) { try { panelMp[0].stop(); } catch (Exception ignored) {} }
+                      dropPlayer(panelMp[0]);
+                      panelMp[0] = null;
                       vlcStopAndDetach();
                       if (prefs.getBoolean("use_external_player", false)) {
                           playIptvChannelListFullscreen(filtered, idx);
@@ -2614,7 +2651,7 @@ jobs:
                       rgbHandler.removeCallbacks(panelSpeedTick);
                       pendingChannelTemplateRefresh = null;
                       if (panelMp[0] != null) {
-                          try { panelMp[0].stop(); panelMp[0].detachViews(); panelMp[0].release(); } catch (Exception ignored) {}
+                          dropPlayer(panelMp[0]);
                           panelMp[0] = null;
                       }
                   });
