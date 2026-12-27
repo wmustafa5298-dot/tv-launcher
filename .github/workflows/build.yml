@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 88; versionName '50.38-ALL-FEATURES' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 89; versionName '50.39-PACKAGES' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1982,6 +1982,10 @@ jobs:
 
               int chTemplate() { return prefs.getInt("ch_template", 1); }
 
+              int listColor(int rgb) {
+                  return (prefs.getInt("list_alpha", 70) * 255 / 100) << 24 | (rgb & 0x00FFFFFF);
+              }
+
               void animateIn(final View v) {
                   final int a = prefs.getInt("list_anim", 1);
                   if (a == 0) return;
@@ -2160,7 +2164,7 @@ jobs:
                   int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.30f);
 
                   final ListView lv = new ListView(this);
-                  lv.setBackgroundColor(0xB3101418);
+                  lv.setBackgroundColor(listColor(0x101418));
                   lv.setDivider(null);
                   final GradientDrawable sel = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF0555B63, 0xC0777D85 });
                   sel.setCornerRadius(dp(8));
@@ -2213,7 +2217,7 @@ jobs:
 
                   LinearLayout info = box(true, false);
                   info.setPadding(dp(20), dp(8), dp(20), dp(8));
-                  info.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xE6333940, 0xF214181D }));
+                  info.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { listColor(0x333940), listColor(0x14181D) }));
                   final TextView big = text("", 26, 0xFFFFEB3B, false);
                   big.setGravity(Gravity.CENTER);
                   big.setSingleLine();
@@ -2248,8 +2252,65 @@ jobs:
                       md.dismiss();
                       onPick.pick(shown.get(p));
                   });
+                  final List<String> keys = new ArrayList<>();
+                  final List<String> labels = new ArrayList<>();
+                  keys.add(null);
+                  labels.add("الكل (" + list.size() + ")");
+                  keys.add("*");
+                  labels.add("⭐ المفضلة");
+                  for (IptvChannel c : list) {
+                      if (!TextUtils.isEmpty(c.group) && !keys.contains(c.group)) { keys.add(c.group); labels.add(c.group); }
+                  }
+                  final int gw = (int) (getResources().getDisplayMetrics().widthPixels * 0.22f);
+                  final ListView glv = new ListView(this);
+                  glv.setBackgroundColor(listColor(0x07090F));
+                  glv.setSelector(new ColorDrawable(0xCC1D4ED8));
+                  glv.setVisibility(View.GONE);
+                  glv.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+                      @Override public View getView(int position, View convertView, ViewGroup parent) {
+                          TextView tv = (TextView) super.getView(position, convertView, parent);
+                          tv.setTextColor(Color.WHITE);
+                          tv.setTextSize(14);
+                          return tv;
+                      }
+                  });
+                  root.addView(glv, new FrameLayout.LayoutParams(gw, -1, Gravity.LEFT));
+
+                  final IndexPick panel = open -> {
+                      int off = open == 1 ? gw : 0;
+                      glv.setVisibility(open == 1 ? View.VISIBLE : View.GONE);
+                      FrameLayout.LayoutParams a = (FrameLayout.LayoutParams) lv.getLayoutParams();
+                      a.leftMargin = off;
+                      lv.setLayoutParams(a);
+                      ip.leftMargin = w + off;
+                      info.setLayoutParams(ip);
+                      if (open == 1) { animateIn(glv); glv.requestFocus(); }
+                      else lv.requestFocus();
+                  };
+                  glv.setOnItemClickListener((parent, view, pos, id) -> {
+                      String g = keys.get(pos);
+                      List<Integer> result = new ArrayList<>();
+                      for (int i = 0; i < list.size(); i++) {
+                          IptvChannel c = list.get(i);
+                          if (g == null || ("*".equals(g) ? isFav(c) : g.equals(c.group))) result.add(i);
+                      }
+                      if (result.isEmpty()) {
+                          Toast.makeText(this, "لا توجد قنوات", Toast.LENGTH_SHORT).show();
+                          return;
+                      }
+                      shown.clear();
+                      shown.addAll(result);
+                      ad.notifyDataSetChanged();
+                      panel.pick(0);
+                      lv.setSelection(0);
+                      show.pick(0);
+                  });
+
                   md.setOnKeyListener((d, k, ev) -> {
                       if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
+                      boolean packsOpen = glv.getVisibility() == View.VISIBLE;
+                      if (k == KeyEvent.KEYCODE_DPAD_LEFT) { if (!packsOpen) panel.pick(1); return true; }
+                      if (packsOpen && (k == KeyEvent.KEYCODE_DPAD_RIGHT || k == KeyEvent.KEYCODE_BACK)) { panel.pick(0); return true; }
                       if (k == KeyEvent.KEYCODE_PROG_BLUE || k == KeyEvent.KEYCODE_MENU) { md.dismiss(); onService.run(); return true; }
                       if (k == KeyEvent.KEYCODE_PROG_RED || k == KeyEvent.KEYCODE_BOOKMARK) {
                           favOnly[0] = !favOnly[0];
@@ -2390,7 +2451,7 @@ jobs:
                   forceClassicList = false;
                   final Dialog dlg = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
                   FrameLayout root = new FrameLayout(this);
-                  root.setBackgroundColor(0xF505070C);
+                  root.setBackgroundColor(listColor(0x05070C));
                   if (isRtlLang()) root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
                   final ImageView templateBg = new ImageView(this);
@@ -2435,7 +2496,7 @@ jobs:
                   cols.setPadding(0, dp(10), 0, dp(10));
 
                   LinearLayout leftCol = box(true, false);
-                  leftCol.setBackgroundColor(0xE607090F);
+                  leftCol.setBackgroundColor(listColor(0x07090F));
                   leftCol.setPadding(dp(8), dp(8), dp(8), dp(8));
                   TextView leftHdr = text("[IP NETWORK]  (" + filtered.size() + ")", 13, 0xFF38BDF8, true);
                   leftHdr.setPadding(dp(4), 0, 0, dp(6));
@@ -2463,7 +2524,7 @@ jobs:
                   cols.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.25f));
 
                   LinearLayout midCol = box(true, false);
-                  midCol.setBackgroundColor(0xD9090C14);
+                  midCol.setBackgroundColor(listColor(0x090C14));
                   midCol.setPadding(dp(10), dp(10), dp(10), dp(10));
                   LinearLayout.LayoutParams midLp = new LinearLayout.LayoutParams(dp(230), -1);
                   midLp.setMargins(dp(10), 0, dp(10), 0);
@@ -4384,6 +4445,17 @@ jobs:
                                   () -> pickImageFromDevice(REQ_PICK_CH_TEMPLATE),
                                   () -> { customChannelTemplateFile().delete(); openLauncherSettings(); }
                               })),
+                      appleGlassRow("شفافية قائمة القنوات", prefs.getInt("list_alpha", 70) + "%", () -> {
+                          final int[] vals = { 100, 85, 70, 55, 40, 25 };
+                          String[] names = new String[vals.length];
+                          Runnable[] acts = new Runnable[vals.length];
+                          for (int i = 0; i < vals.length; i++) {
+                              final int val = vals[i];
+                              names[i] = "إعتام " + val + "%";
+                              acts[i] = () -> { prefs.edit().putInt("list_alpha", val).apply(); openLauncherSettings(); };
+                          }
+                          openGlassMenu("شفافية قائمة القنوات", names, acts);
+                      }),
                       appleGlassRow("حركة فتح قائمة القنوات", LIST_ANIMS[prefs.getInt("list_anim", 1)], () -> pickAnim("حركة فتح القائمة", "list_anim", LIST_ANIMS)),
                       appleGlassRow("حركة شريط التنقل", ROW_ANIMS[prefs.getInt("row_anim", 1)], () -> pickAnim("حركة شريط التنقل", "row_anim", ROW_ANIMS)),
                       appleGlassRow("تطبيق البداية", String.valueOf(prefs.getInt(PREF_AUTOSTART_MODE, 0)), this::openAutostartDialog),
