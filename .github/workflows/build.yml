@@ -498,7 +498,7 @@ jobs:
                           finish();
                           return true;
                       }
-                      if (k == k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                      if (k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
                           playIndex(currentIndex - 1);
                           return true;
                       }
@@ -1999,7 +1999,7 @@ jobs:
                       }
                       if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
                       int n = list.size();
-                      if (k == k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
+                      if (k == KeyEvent.KEYCODE_MEDIA_PREVIOUS) {
                           List<IptvChannel> hist = loadHistory();
                           for (IptvChannel old : hist) {
                               if (!old.url.equals(list.get(cur[0]).url)) {
