@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 85; versionName '50.35-SIDE-LIST' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 86; versionName '50.36-SECTIONS' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -1874,7 +1874,7 @@ jobs:
                           cur[0] = (cur[0] - 1 + n) % n; play.run(); return true;
                       }
                       if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
-                          if (chTemplate() == 1) { showSide.run(); return true; }
+                          if (chTemplate() == 1 || kindOf(list.get(cur[0])) != 0) { showSide.run(); return true; }
                           listStartIdx = cur[0];
                           openedFromFullscreen = true;
                           openSavedChannelsDialog("ALL");
@@ -1913,28 +1913,144 @@ jobs:
 
               int chTemplate() { return prefs.getInt("ch_template", 1); }
 
-              void animateIn(View v) {
-                  int a = prefs.getInt("list_anim", 1);
+              void animateIn(final View v) {
+                  final int a = prefs.getInt("list_anim", 1);
                   if (a == 0) return;
-                  if (a == 1) v.setTranslationX(-dp(360));
-                  if (a == 2) v.setTranslationY(dp(300));
-                  if (a == 3) { v.setScaleX(0.7f); v.setScaleY(0.7f); }
-                  if (a == 5) v.setRotationY(-70f);
-                  v.setAlpha(0f);
-                  v.animate().translationX(0).translationY(0).scaleX(1).scaleY(1).rotationY(0).alpha(1).setDuration(320).start();
+                  final AnimStep st = p -> {
+                      float r = 1f - p;
+                      if (a == 1) v.setTranslationX(-dp(360) * r);
+                      if (a == 2) v.setTranslationY(dp(300) * r);
+                      if (a == 3) { v.setScaleX(1f - 0.3f * r); v.setScaleY(1f - 0.3f * r); }
+                      if (a == 5) v.setRotationY(-70f * r);
+                      v.setAlpha(p);
+                  };
+                  st.onProgress(0f);
+                  runForcedAnim(380L, true, st, null);
               }
 
-              void animateRow(View v) {
-                  int a = prefs.getInt("row_anim", 1);
+              void animateRow(final View v) {
+                  final int a = prefs.getInt("row_anim", 1);
                   if (v == null || a == 0) return;
-                  v.animate().cancel();
-                  if (a == 1) { v.setScaleX(0.92f); v.setScaleY(0.92f); }
-                  if (a == 2) v.setTranslationX(dp(26));
-                  if (a == 3) v.setTranslationY(-dp(12));
-                  if (a == 4) v.setAlpha(0.2f);
-                  v.animate().scaleX(1).scaleY(1).translationX(0).translationY(0).alpha(1)
-                      .setInterpolator(a == 3 ? new android.view.animation.BounceInterpolator() : new android.view.animation.DecelerateInterpolator())
-                      .setDuration(260).start();
+                  stopViewAnim(viewScaleCbs, v);
+                  final AnimStep st = p -> {
+                      float r = 1f - p;
+                      if (a == 1) { v.setScaleX(1f - 0.1f * r); v.setScaleY(1f - 0.1f * r); }
+                      if (a == 2) v.setTranslationX(dp(30) * r);
+                      if (a == 3) v.setTranslationY(-dp(14) * r * (float) Math.abs(Math.cos(p * 9f)));
+                      if (a == 4) v.setAlpha(0.2f + 0.8f * p);
+                  };
+                  st.onProgress(0f);
+                  viewScaleCbs.put(v, runForcedAnim(300L, true, st, null));
+              }
+
+              // ===== أقسام LIVE / MOVIES / SERIES =====
+              int kindOf(IptvChannel c) {
+                  String u = c.url.toLowerCase(Locale.ROOT);
+                  if (u.contains("/series/")) return 2;
+                  if (u.contains("/movie/") || u.endsWith(".mp4") || u.endsWith(".mkv") || u.endsWith(".avi")) return 1;
+                  return 0;
+              }
+
+              void saveLiveOrder(List<IptvChannel> live) {
+                  List<IptvChannel> out = new ArrayList<>(live);
+                  for (IptvChannel c : loadIptvChannels()) if (kindOf(c) != 0) out.add(c);
+                  saveIptvChannels(out);
+              }
+
+              void playVod(List<IptvChannel> list) {
+                  openListOnStart = true;
+                  openInternalFullscreen(list, 0);
+              }
+
+              void openSections() {
+                  List<IptvChannel> all = loadIptvChannels();
+                  if (all.isEmpty()) { openSavedChannelsDialog("ALL"); return; }
+                  int[] n = new int[3];
+                  for (IptvChannel c : all) n[kindOf(c)]++;
+                  openGlassMenu("Channel List",
+                      new String[] { "📺  LIVE  (" + n[0] + ")", "🎬  MOVIES", "📼  SERIES" },
+                      new Runnable[] { () -> openSavedChannelsDialog("ALL"), () -> openVodSection(1), () -> openVodSection(2) });
+              }
+
+              void openVodSection(final int kind) {
+                  List<IptvChannel> local = new ArrayList<>();
+                  for (IptvChannel c : loadIptvChannels()) if (kindOf(c) == kind) local.add(c);
+                  if (!local.isEmpty()) { playVod(local); return; }
+                  if (TextUtils.isEmpty(prefs.getString(PREF_XT_HOST, ""))) {
+                      Toast.makeText(this, "لا يوجد محتوى في هذا القسم", Toast.LENGTH_LONG).show();
+                      return;
+                  }
+                  xtreamGet(kind == 1 ? "get_vod_streams" : "get_series", json -> {
+                      JSONArray arr = new JSONArray(json);
+                      if (arr.length() == 0) { Toast.makeText(this, "القسم فارغ", Toast.LENGTH_SHORT).show(); return; }
+                      if (kind == 1) {
+                          List<IptvChannel> movies = new ArrayList<>();
+                          for (int i = 0; i < arr.length(); i++) {
+                              JSONObject o = arr.getJSONObject(i);
+                              IptvChannel m = new IptvChannel(o.optString("name"),
+                                  xtreamUrl("movie", o.optString("stream_id"), o.optString("container_extension", "mp4")), "MOVIES");
+                              m.logo = o.optString("stream_icon", "");
+                              movies.add(m);
+                          }
+                          playVod(movies);
+                          return;
+                      }
+                      final String[] names = new String[arr.length()];
+                      final String[] ids = new String[arr.length()];
+                      for (int i = 0; i < arr.length(); i++) {
+                          names[i] = arr.getJSONObject(i).optString("name");
+                          ids[i] = arr.getJSONObject(i).optString("series_id");
+                      }
+                      new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                          .setTitle("SERIES")
+                          .setItems(names, (d, w) -> openEpisodes(names[w], ids[w]))
+                          .show();
+                  });
+              }
+
+              void openEpisodes(final String series, String id) {
+                  xtreamGet("get_series_info&series_id=" + id, json -> {
+                      JSONObject seasons = new JSONObject(json).getJSONObject("episodes");
+                      List<IptvChannel> eps = new ArrayList<>();
+                      Iterator<String> keys = seasons.keys();
+                      while (keys.hasNext()) {
+                          String season = keys.next();
+                          JSONArray a = seasons.getJSONArray(season);
+                          for (int i = 0; i < a.length(); i++) {
+                              JSONObject o = a.getJSONObject(i);
+                              IptvChannel e = new IptvChannel(o.optString("title", series),
+                                  xtreamUrl("series", o.optString("id"), o.optString("container_extension", "mp4")), "SERIES");
+                              e.group = "Season " + season;
+                              eps.add(e);
+                          }
+                      }
+                      if (!eps.isEmpty()) playVod(eps);
+                  });
+              }
+
+              interface JsonUse { void use(String json) throws Exception; }
+
+              String xtreamUrl(String type, String id, String ext) {
+                  return prefs.getString(PREF_XT_HOST, "") + "/" + type + "/" + prefs.getString(PREF_XT_USER, "")
+                      + "/" + prefs.getString(PREF_XT_PASS, "") + "/" + id + "." + ext;
+              }
+
+              void xtreamGet(final String action, final JsonUse use) {
+                  Toast.makeText(this, "جاري التحميل...", Toast.LENGTH_SHORT).show();
+                  new Thread(() -> {
+                      try {
+                          final String json = httpGetText(prefs.getString(PREF_XT_HOST, "") + "/player_api.php?username="
+                              + URLEncoder.encode(prefs.getString(PREF_XT_USER, ""), "UTF-8") + "&password="
+                              + URLEncoder.encode(prefs.getString(PREF_XT_PASS, ""), "UTF-8") + "&action=" + action);
+                          runOnUiThread(() -> {
+                              if (isFinishing() || isDestroyed()) return;
+                              try { use.use(json); }
+                              catch (Exception e) { Toast.makeText(this, "تعذر قراءة القسم", Toast.LENGTH_LONG).show(); }
+                          });
+                      } catch (Exception e) {
+                          runOnUiThread(() -> Toast.makeText(this, "تعذر الاتصال بالسيرفر", Toast.LENGTH_LONG).show());
+                      }
+                  }).start();
               }
 
               void loadLogo(final ImageView iv, final String url) {
@@ -2088,7 +2204,7 @@ jobs:
                   final List<IptvChannel> all = loadIptvChannels();
                   final List<IptvChannel> filtered = new ArrayList<>();
                   for (IptvChannel c : all) {
-                      if ("ALL".equals(filterSource) || c.source.toUpperCase(Locale.ROOT).startsWith(filterSource)) {
+                      if (kindOf(c) == 0 && ("ALL".equals(filterSource) || c.source.toUpperCase(Locale.ROOT).startsWith(filterSource))) {
                           filtered.add(c);
                       }
                   }
@@ -2145,7 +2261,7 @@ jobs:
 
                   LinearLayout head = box(false, false);
                   head.setGravity(Gravity.CENTER_VERTICAL);
-                  head.addView(text("Channel Editor", 26, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
+                  head.addView(text("Channel List", 26, Color.WHITE, true), new LinearLayout.LayoutParams(0, -2, 1f));
 
                   LinearLayout dtBox = box(true, false);
                   dtBox.setGravity(Gravity.END);
@@ -2322,7 +2438,7 @@ jobs:
                           Collections.swap(filtered, idx, idx - 1);
                           selectedIdxRef[0] = idx - 1;
                           selectedUrlRef[0] = filtered.get(selectedIdxRef[0]).url;
-                          saveIptvChannels(filtered);
+                          saveLiveOrder(filtered);
                           rebuildList.run();
                       }
                   });
@@ -2337,7 +2453,7 @@ jobs:
                           Collections.swap(filtered, idx, idx + 1);
                           selectedIdxRef[0] = idx + 1;
                           selectedUrlRef[0] = filtered.get(selectedIdxRef[0]).url;
-                          saveIptvChannels(filtered);
+                          saveLiveOrder(filtered);
                           rebuildList.run();
                       }
                   });
@@ -2350,7 +2466,7 @@ jobs:
                       int idx = selectedIdxRef[0];
                       if (idx >= 0 && idx < filtered.size()) {
                           filtered.remove(idx);
-                          saveIptvChannels(filtered);
+                          saveLiveOrder(filtered);
                           if (!filtered.isEmpty()) {
                               selectedIdxRef[0] = Math.max(0, Math.min(idx, filtered.size() - 1));
                               selectedUrlRef[0] = filtered.get(selectedIdxRef[0]).url;
@@ -4027,7 +4143,7 @@ jobs:
                       }),
                       appleGlassRow("قالب قائمة القنوات", chTemplate() == 1 ? "جانبي على الفيديو" : "كلاسيكي", () ->
                           openGlassMenu("قالب قائمة القنوات",
-                              new String[] { "جانبي على الفيديو", "كلاسيكي (Channel Editor)", "خلفية للكلاسيكي من الجهاز", "حذف الخلفية" },
+                              new String[] { "جانبي على الفيديو", "كلاسيكي (Channel List)", "خلفية للكلاسيكي من الجهاز", "حذف الخلفية" },
                               new Runnable[] {
                                   () -> { prefs.edit().putInt("ch_template", 1).apply(); openLauncherSettings(); },
                                   () -> { prefs.edit().putInt("ch_template", 0).apply(); openLauncherSettings(); },
@@ -4345,13 +4461,13 @@ jobs:
 
                   add(appsRow, iconeTile(tr("market"), "", iconeAppsIcon(0), 0xFF7C3AED, 0xFF4C1D95, false, null, this::store), 1.18f, 3);
                   add(appsRow, iconeTile("YouTube", "", iconeAppsIcon(1), 0xFFDC2626, 0xFF991B1B, true, null, this::youtube), 1.18f, 3);
-                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> openSavedChannelsDialog("ALL")), 1.18f, 3);
+                  add(appsRow, iconeTile("", "", null, 0xFFFFFFFF, 0xFFE2E8F0, false, gogoLogoDrawable(), () -> openSections()), 1.18f, 3);
                   page.addView(appsRow, new LinearLayout.LayoutParams(-1, 0, 1.62f));
 
                   page.addView(text("DVB", 15, 0xFFE2E8F0, false));
                   LinearLayout dvbRow = box(false, false);
                   add(dvbRow, iconeTile(tr("settings"), "", iconeDvbIcon(0), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))), 1.15f, 3);
-                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> openSavedChannelsDialog("ALL")), 1.15f, 3);
+                  add(dvbRow, iconeTile(tr("channel_editor"), "", iconeDvbIcon(1), 0xFF374151, 0xFF1F2937, false, null, () -> openSections()), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("scrambled"), "", iconeDvbIcon(2), 0xFF374151, 0xFF1F2937, false, null, () -> launchGlideAction("dvb_s2", this::launchGlide)), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("transfer_data"), "", iconeDvbIcon(3), 0xFF374151, 0xFF1F2937, false, null, () -> show("USB والملفات")), 1.15f, 3);
                   add(dvbRow, iconeTile(tr("sw_update"), "", iconeDvbIcon(4), 0xFF374151, 0xFF1F2937, false, null, this::requestOpenLauncherSettingsGuarded), 1.15f, 3);
@@ -4557,7 +4673,7 @@ jobs:
                   LinearLayout leftCol = box(true, false);
                   View installBtn = classicSideBtn(tr("install"), classicSideIcon(0), 0xFF2196F3, 0xFF1565C0, this::openInstallIptvMenu);
                   add(leftCol, installBtn, 1f, 5);
-                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> openSavedChannelsDialog("ALL")), 1f, 5);
+                  add(leftCol, classicSideBtn(tr("channel"), classicSideIcon(1), 0xFF239B6E, 0xFF146C4B, () -> openSections()), 1f, 5);
                   add(leftCol, classicSideBtn(tr("dvb_setting"), classicSideIcon(2), 0xFFF39C12, 0xFFD68910, () -> launchGlideAction("dvb_s2", this::launchGlide)), 1f, 5);
                   add(leftCol, classicSideBtn(tr("other"), classicSideIcon(3), 0xFF6B63D6, 0xFF4B43B5, this::openGlideActionConfigDialog), 1f, 5);
                   center.addView(leftCol, new LinearLayout.LayoutParams(dp(188), -1));
@@ -4908,7 +5024,7 @@ jobs:
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
                       sideItem(tr("install"), "⚙", 0xFF4CAF50, this::openInstallIptvMenu),
-                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> openSavedChannelsDialog("ALL")),
+                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> openSections()),
                       sideItem(tr("settings"), "⚒", 0xFF00ACC1, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))),
                       sideItem(tr("dvb_s2"), "📡", 0xFF1E88E5, () -> launchGlideAction("dvb_s2", this::launchGlide)),
                       sideItem(tr("launcher"), "🎛", 0xFF7E57C2, this::requestOpenLauncherSettingsGuarded),
