@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 89; versionName '50.39-PACKAGES' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 90; versionName '50.40-EXTRAS' }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -99,6 +99,7 @@ jobs:
               implementation 'androidx.media3:media3-exoplayer-hls:1.4.1'
               implementation 'androidx.media3:media3-ui:1.4.1'
               implementation 'org.videolan.android:libvlc-all:3.7.6'
+              implementation 'com.google.zxing:core:3.5.3'
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
@@ -834,6 +835,20 @@ jobs:
               void triggerAutostartIfNeeded() {
                   if (autostartTriggeredThisSession) return;
                   autostartTriggeredThisSession = true;
+                  if (prefs.getBoolean("autoplay_last", false) && outerRoot != null) {
+                      outerRoot.post(() -> {
+                          String lastUrl = prefs.getString("last_url", "");
+                          List<IptvChannel> live = new ArrayList<>();
+                          int at = -1;
+                          for (IptvChannel c : loadIptvChannels()) {
+                              if (kindOf(c) != 0 || isBlocked(c)) continue;
+                              if (c.url.equals(lastUrl)) at = live.size();
+                              live.add(c);
+                          }
+                          if (at >= 0) openInternalFullscreen(live, at);
+                      });
+                      return;
+                  }
                   int mode = prefs.getInt(PREF_AUTOSTART_MODE, 0);
                   if (mode == 1) {
                       launchGlide();
@@ -1136,6 +1151,7 @@ jobs:
                       .putString(PREF_XT_PASS, pass)
                       .putString(PREF_XT_NAME, label)
                       .apply();
+                  rememberServer("Xtream", label, host, user, pass);
 
                   Toast.makeText(this, "جاري جلب قنوات Xtream...", Toast.LENGTH_SHORT).show();
                   new Thread(() -> {
@@ -1194,6 +1210,7 @@ jobs:
                       return;
                   }
                   prefs.edit().putString(PREF_M3U_URL, url).putString(PREF_M3U_NAME, label).apply();
+                  rememberServer("M3U", label, url, "", "");
                   Toast.makeText(this, "جاري تحميل ملف M3U...", Toast.LENGTH_SHORT).show();
                   new Thread(() -> {
                       List<IptvChannel> parsed = new ArrayList<>();
@@ -1774,6 +1791,7 @@ jobs:
                   bar.addView(epgBar, 3, new LinearLayout.LayoutParams(-1, dp(6)));
                   final int[] last = { cur[0], cur[0] };
                   final int[] retries = { 0 };
+                  final long[] resume = { 0 };
                   final String[] aspect = { null };
                   final Runnable hide = () -> bar.setVisibility(View.GONE);
                   final Runnable showBar = () -> {
@@ -1791,6 +1809,7 @@ jobs:
                       if (isFav(ch)) nameTv.setText("⭐ " + ch.name);
                       loadLogo(logoIv, ch.logo);
                       loadEpg(ch, epgTv, epgBar);
+                      resume[0] = kindOf(ch) == 0 ? 0 : prefs.getLong("pos_" + ch.url.hashCode(), 0);
                       showBar.run();
                       try {
                           vlcAttach(vl);
@@ -1811,6 +1830,16 @@ jobs:
                           String sp = (rx < 0 || lastRx[0] < 0) ? "--" : ((rx - lastRx[0]) * 1000L / dt / 1024L) + " KB/s";
                           lastRx[0] = rx; lastT[0] = t;
                           infoTv.setText("⬇ " + sp + techInfo());
+                          IptvChannel now = list.get(cur[0]);
+                          if (kindOf(now) != 0 && vlcPlayer != null && vlcPlayer.isPlaying() && vlcPlayer.getLength() > 0) {
+                              long pos = vlcPlayer.getTime(), len = vlcPlayer.getLength();
+                              String pk = "pos_" + now.url.hashCode();
+                              if (resume[0] > 0) { vlcPlayer.setTime(resume[0]); resume[0] = 0; }
+                              else if (pos > len - 60000) prefs.edit().remove(pk).apply();
+                              else if (pos > 10000) prefs.edit().putLong(pk, pos).apply();
+                              infoTv.append("   •   " + android.text.format.DateUtils.formatElapsedTime(pos / 1000)
+                                  + " / " + android.text.format.DateUtils.formatElapsedTime(len / 1000));
+                          }
                           if (vlcPlayer != null && vlcPlayer.isPlaying()) {
                               if (vlcBuffer >= 100) retries[0] = 0;
                               if (aspect[0] != null) vlcPlayer.setAspectRatio(aspect[0]);
@@ -1955,6 +1984,13 @@ jobs:
                           numberTv.setVisibility(View.VISIBLE);
                           h.removeCallbacks(numCommit);
                           h.postDelayed(numCommit, 1500L);
+                          return true;
+                      }
+                      if (kindOf(list.get(cur[0])) != 0 && (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                          if (vlcPlayer != null) {
+                              vlcPlayer.setTime(Math.max(0, vlcPlayer.getTime() + (k == KeyEvent.KEYCODE_DPAD_LEFT ? -15000 : 15000)));
+                              showBar.run();
+                          }
                           return true;
                       }
                       if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_LAST_CHANNEL) { previous.run(); return true; }
@@ -2414,6 +2450,157 @@ jobs:
                       };
                   }
                   openGlassMenu(title, names, acts);
+              }
+
+              // ===== مميزات إضافية =====
+              void openExtras() {
+                  boolean auto = prefs.getBoolean("autoplay_last", false);
+                  openGlassMenu("مميزات إضافية",
+                      new String[] { "📱 إضافة قائمة من الهاتف", "🗂 السيرفرات المحفوظة", "👤 معلومات الاشتراك",
+                          "▶ تشغيل آخر قناة عند البدء: " + (auto ? "مفعل" : "متوقف"), "💾 نسخ إلى USB", "♻ استعادة من USB" },
+                      new Runnable[] {
+                          this::openPhoneAdd, this::openServers, this::openAccountInfo,
+                          () -> { prefs.edit().putBoolean("autoplay_last", !auto).apply(); openExtras(); },
+                          () -> usbBackup(false), () -> usbBackup(true)
+                      });
+              }
+
+              void rememberServer(String type, String name, String url, String user, String pass) {
+                  try {
+                      JSONArray old = new JSONArray(prefs.getString("servers", "[]")), neu = new JSONArray();
+                      neu.put(new JSONObject().put("type", type).put("name", name).put("url", url).put("user", user).put("pass", pass));
+                      for (int i = 0; i < old.length() && neu.length() < 20; i++) {
+                          JSONObject o = old.getJSONObject(i);
+                          if (!(o.optString("url").equals(url) && o.optString("user").equals(user))) neu.put(o);
+                      }
+                      prefs.edit().putString("servers", neu.toString()).apply();
+                  } catch (Exception ignored) {}
+              }
+
+              void openServers() {
+                  try {
+                      JSONArray a = new JSONArray(prefs.getString("servers", "[]"));
+                      if (a.length() == 0) { Toast.makeText(this, "لا توجد سيرفرات محفوظة", Toast.LENGTH_SHORT).show(); return; }
+                      String[] names = new String[a.length()];
+                      Runnable[] acts = new Runnable[a.length()];
+                      for (int i = 0; i < a.length(); i++) {
+                          final JSONObject o = a.getJSONObject(i);
+                          String n = o.optString("name");
+                          names[i] = o.optString("type") + "  •  " + (n.isEmpty() ? o.optString("url") : n);
+                          acts[i] = () -> {
+                              if ("M3U".equals(o.optString("type"))) importM3uUrlAndSave(o.optString("url"), o.optString("name"));
+                              else importXtreamAndSave(o.optString("url"), o.optString("user"), o.optString("pass"), o.optString("name"));
+                          };
+                      }
+                      openGlassMenu("السيرفرات", names, acts);
+                  } catch (Exception ignored) {}
+              }
+
+              void openAccountInfo() {
+                  if (TextUtils.isEmpty(prefs.getString(PREF_XT_HOST, ""))) {
+                      Toast.makeText(this, "متوفرة لاشتراك Xtream فقط", Toast.LENGTH_SHORT).show();
+                      return;
+                  }
+                  xtreamGet("", json -> {
+                      JSONObject u = new JSONObject(json).getJSONObject("user_info");
+                      long exp = u.optLong("exp_date", 0);
+                      String msg = "الحالة: " + u.optString("status")
+                          + "\nينتهي: " + (exp > 0 ? new SimpleDateFormat("yyyy/MM/dd", Locale.US).format(new Date(exp * 1000L)) : "غير محدد")
+                          + "\nالأجهزة المتصلة: " + u.optString("active_cons") + " من " + u.optString("max_connections");
+                      new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                          .setTitle("معلومات الاشتراك").setMessage(msg).setPositiveButton("OK", null).show();
+                  });
+              }
+
+              void copyFile(File from, File to) throws IOException {
+                  try (InputStream in = new FileInputStream(from); OutputStream out = new FileOutputStream(to)) {
+                      byte[] b = new byte[8192];
+                      int n;
+                      while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                  }
+              }
+
+              void usbBackup(boolean restore) {
+                  File[] dirs = getExternalFilesDirs(null);
+                  File usb = null;
+                  for (int i = 1; i < dirs.length; i++) if (dirs[i] != null) usb = dirs[i];
+                  if (usb == null) { Toast.makeText(this, "لم يتم العثور على USB", Toast.LENGTH_LONG).show(); return; }
+                  File ch = new File(usb, "iptv_channels.json"), st = new File(usb, "shashti_backup.prefs");
+                  try {
+                      if (restore) {
+                          if (!st.exists()) { Toast.makeText(this, "لا توجد نسخة على USB", Toast.LENGTH_LONG).show(); return; }
+                          if (ch.exists()) copyFile(ch, iptvChannelsFile());
+                          copyFile(st, backupPrefsFile());
+                          importPrefsBackup();
+                      } else {
+                          exportPrefsBackup();
+                          if (iptvChannelsFile().exists()) copyFile(iptvChannelsFile(), ch);
+                          copyFile(backupPrefsFile(), st);
+                          Toast.makeText(this, "تم النسخ إلى: " + usb.getAbsolutePath(), Toast.LENGTH_LONG).show();
+                      }
+                  } catch (Exception e) {
+                      Toast.makeText(this, "فشلت العملية على USB", Toast.LENGTH_LONG).show();
+                  }
+              }
+
+              void openPhoneAdd() {
+                  try {
+                      String ip = null;
+                      for (java.net.NetworkInterface ni : Collections.list(java.net.NetworkInterface.getNetworkInterfaces())) {
+                          if (ni.getName().startsWith("tun")) continue;
+                          for (java.net.InetAddress a : Collections.list(ni.getInetAddresses())) {
+                              if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) ip = a.getHostAddress();
+                          }
+                      }
+                      if (ip == null) { Toast.makeText(this, "اتصل بالشبكة المنزلية أولاً", Toast.LENGTH_LONG).show(); return; }
+                      final java.net.ServerSocket server = new java.net.ServerSocket(0);
+                      final String key = String.valueOf(100000 + new java.security.SecureRandom().nextInt(900000));
+                      String url = "http://" + ip + ":" + server.getLocalPort() + "/?k=" + key;
+                      com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter()
+                          .encode(url, com.google.zxing.BarcodeFormat.QR_CODE, 300, 300);
+                      Bitmap qr = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888);
+                      for (int x = 0; x < 300; x++) for (int y = 0; y < 300; y++) qr.setPixel(x, y, m.get(x, y) ? Color.BLACK : Color.WHITE);
+                      LinearLayout box = box(true, false);
+                      box.setGravity(Gravity.CENTER);
+                      ImageView iv = new ImageView(this);
+                      iv.setImageBitmap(qr);
+                      box.addView(iv, new LinearLayout.LayoutParams(dp(220), dp(220)));
+                      box.addView(text(url, 14, Color.WHITE, false));
+                      final Dialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                          .setTitle("امسح الرمز بالهاتف (نفس الشبكة)").setView(box).setNegativeButton(tr("close"), null).show();
+                      dlg.setOnDismissListener(d -> { try { server.close(); } catch (Exception ignored) {} });
+                      new Thread(() -> {
+                          while (!server.isClosed()) {
+                              try (java.net.Socket c = server.accept()) {
+                                  c.setSoTimeout(5000);
+                                  String line = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8")).readLine();
+                                  Uri q = Uri.parse("http://x" + line.split(" ")[1]);
+                                  String body = "رابط غير صالح";
+                                  if (key.equals(q.getQueryParameter("k"))) {
+                                      final String type = q.getQueryParameter("type");
+                                      if (type == null) {
+                                          String f = "<input type=hidden name=k value=" + key + ">";
+                                          body = "<h3>Xtream</h3><form>" + f + "<input type=hidden name=type value=x><input name=url placeholder=Host><br>"
+                                              + "<input name=user placeholder=User><br><input name=pass placeholder=Password><br><button>حفظ</button></form>"
+                                              + "<h3>M3U</h3><form>" + f + "<input type=hidden name=type value=m><input name=url placeholder=URL><br><button>حفظ</button></form>";
+                                      } else {
+                                          final String u = q.getQueryParameter("url"), us = q.getQueryParameter("user"), pw = q.getQueryParameter("pass");
+                                          runOnUiThread(() -> {
+                                              if ("x".equals(type)) importXtreamAndSave(u, us, pw, "");
+                                              else importM3uUrlAndSave(u, "");
+                                              dlg.dismiss();
+                                          });
+                                          body = "تم الإرسال إلى التلفزيون";
+                                      }
+                                  }
+                                  c.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+                                      + "<meta name=viewport content='width=device-width'><body dir=rtl>" + body).getBytes("UTF-8"));
+                              } catch (Exception ignored) {}
+                          }
+                      }).start();
+                  } catch (Exception e) {
+                      Toast.makeText(this, "تعذر تشغيل الإضافة من الهاتف", Toast.LENGTH_LONG).show();
+                  }
               }
 
               void openSavedChannelsDialog(final String filterSource) {
@@ -4445,6 +4632,7 @@ jobs:
                                   () -> pickImageFromDevice(REQ_PICK_CH_TEMPLATE),
                                   () -> { customChannelTemplateFile().delete(); openLauncherSettings(); }
                               })),
+                      appleGlassRow("مميزات إضافية", "", this::openExtras),
                       appleGlassRow("شفافية قائمة القنوات", prefs.getInt("list_alpha", 70) + "%", () -> {
                           final int[] vals = { 100, 85, 70, 55, 40, 25 };
                           String[] names = new String[vals.length];
