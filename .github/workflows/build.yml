@@ -88,7 +88,27 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 90; versionName '50.40-EXTRAS' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 92; versionName '50.42-SIZE-OPT' }
+
+              // Produce a smaller APK for each CPU architecture instead of bundling
+              // every native VLC binary into one very large APK.
+              splits {
+                  abi {
+                      enable true
+                      reset()
+                      include 'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'
+                      universalApk false
+                  }
+              }
+
+              buildTypes {
+                  debug {
+                      // Keep every app class and resource; size reduction comes from ABI splitting.
+                      minifyEnabled false
+                      shrinkResources false
+                  }
+              }
+
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
                   targetCompatibility JavaVersion.VERSION_17
@@ -493,7 +513,7 @@ jobs:
           public class MainActivity extends Activity {
               static class App { String pkg, name; Drawable icon; Intent intent; }
               static class IptvChannel {
-                  String name, url, source, group = "", logo = "";
+                  String name, url, source, group = "", logo = "", rating = "", plot = "", seriesId = "";
                   IptvChannel(String name, String url, String source) {
                       this.name = name; this.url = url; this.source = source;
                   }
@@ -2013,7 +2033,9 @@ jobs:
               boolean forceClassicList = false, openListOnStart = false;
               static final String[] LIST_ANIMS = { "بدون", "انزلاق جانبي", "صعود من الأسفل", "تكبير", "تلاشي", "قلب ثلاثي الأبعاد" };
               static final String[] ROW_ANIMS = { "بدون", "نبض", "انزلاق", "ارتداد", "وميض" };
-              final android.util.LruCache<String, Bitmap> logoCache = new android.util.LruCache<>(150);
+              final android.util.LruCache<String, Bitmap> logoCache = new android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+                  @Override protected int sizeOf(String k, Bitmap b) { return b.getByteCount(); }
+              };
               final java.util.concurrent.ExecutorService logoPool = java.util.concurrent.Executors.newFixedThreadPool(3);
 
               int chTemplate() { return prefs.getInt("ch_template", 1); }
@@ -2084,37 +2106,255 @@ jobs:
               void openVodSection(final int kind) {
                   List<IptvChannel> local = new ArrayList<>();
                   for (IptvChannel c : loadIptvChannels()) if (kindOf(c) == kind) local.add(c);
-                  if (!local.isEmpty()) { playVod(local); return; }
+                  if (!local.isEmpty()) { openCinema(kind, local); return; }
                   if (TextUtils.isEmpty(prefs.getString(PREF_XT_HOST, ""))) {
                       Toast.makeText(this, "لا يوجد محتوى في هذا القسم", Toast.LENGTH_LONG).show();
                       return;
                   }
-                  xtreamGet(kind == 1 ? "get_vod_streams" : "get_series", json -> {
-                      JSONArray arr = new JSONArray(json);
-                      if (arr.length() == 0) { Toast.makeText(this, "القسم فارغ", Toast.LENGTH_SHORT).show(); return; }
-                      if (kind == 1) {
-                          List<IptvChannel> movies = new ArrayList<>();
+                  final String type = kind == 1 ? "vod" : "series";
+                  xtreamGet("get_" + type + "_categories", cj -> {
+                      final Map<String, String> cats = new HashMap<>();
+                      JSONArray ca = new JSONArray(cj);
+                      for (int i = 0; i < ca.length(); i++)
+                          cats.put(ca.getJSONObject(i).optString("category_id"), ca.getJSONObject(i).optString("category_name"));
+                      xtreamGet(kind == 1 ? "get_vod_streams" : "get_series", json -> {
+                          JSONArray arr = new JSONArray(json);
+                          List<IptvChannel> items = new ArrayList<>();
                           for (int i = 0; i < arr.length(); i++) {
                               JSONObject o = arr.getJSONObject(i);
-                              IptvChannel m = new IptvChannel(o.optString("name"),
-                                  xtreamUrl("movie", o.optString("stream_id"), o.optString("container_extension", "mp4")), "MOVIES");
-                              m.logo = o.optString("stream_icon", "");
-                              movies.add(m);
+                              String id = o.optString(kind == 1 ? "stream_id" : "series_id");
+                              String url = kind == 1 ? xtreamUrl("movie", id, o.optString("container_extension", "mp4"))
+                                  : prefs.getString(PREF_XT_HOST, "") + "/series/" + id;
+                              IptvChannel c = new IptvChannel(o.optString("name"), url, kind == 1 ? "MOVIES" : "SERIES",
+                                  cats.get(o.optString("category_id")));
+                              c.logo = o.optString(kind == 1 ? "stream_icon" : "cover", "");
+                              c.rating = o.optString("rating", "");
+                              c.plot = o.optString("plot", "");
+                              if (kind == 2) c.seriesId = id;
+                              items.add(c);
                           }
-                          playVod(movies);
-                          return;
-                      }
-                      final String[] names = new String[arr.length()];
-                      final String[] ids = new String[arr.length()];
-                      for (int i = 0; i < arr.length(); i++) {
-                          names[i] = arr.getJSONObject(i).optString("name");
-                          ids[i] = arr.getJSONObject(i).optString("series_id");
-                      }
-                      new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                          .setTitle("SERIES")
-                          .setItems(names, (d, w) -> openEpisodes(names[w], ids[w]))
-                          .show();
+                          if (items.isEmpty()) Toast.makeText(this, "القسم فارغ", Toast.LENGTH_SHORT).show();
+                          else openCinema(kind, items);
+                      });
                   });
+              }
+
+              // ===== واجهة شاشتي سينما =====
+              interface ShowList { void show(List<IptvChannel> l, String title); }
+
+              GradientDrawable ring(boolean on) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setCornerRadius(dp(12));
+                  g.setStroke(dp(3), on ? currentFocusColor() : 0);
+                  return g;
+              }
+
+              void playCinema(IptvChannel c, List<IptvChannel> row) {
+                  if (!c.seriesId.isEmpty()) openEpisodes(c.name, c.seriesId);
+                  else openInternalFullscreen(row, Math.max(0, row.indexOf(c)));
+              }
+
+              void pickFromNames(String title, final List<IptvChannel> l) {
+                  String[] names = new String[l.size()];
+                  for (int i = 0; i < names.length; i++) names[i] = l.get(i).name;
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle(title).setItems(names, (d, w) -> playCinema(l.get(w), l)).show();
+              }
+
+              TextView pill(String label, final Runnable run) {
+                  final TextView t = text(label, 15, Color.WHITE, true);
+                  t.setFocusable(true);
+                  t.setClickable(true);
+                  t.setPadding(dp(22), dp(8), dp(22), dp(8));
+                  final GradientDrawable g = new GradientDrawable();
+                  g.setCornerRadius(dp(22));
+                  g.setColor(0xCC0F766E);
+                  t.setBackground(g);
+                  t.setOnFocusChangeListener((v, f) -> { g.setColor(f ? 0xFF2DD4BF : 0xCC0F766E); t.setTextColor(f ? Color.BLACK : Color.WHITE); });
+                  t.setOnClickListener(v -> run.run());
+                  return t;
+              }
+
+              void openCinema(final int kind, final List<IptvChannel> all) {
+                  final Dialog dlg = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+                  FrameLayout root = new FrameLayout(this);
+                  root.setBackgroundColor(0xFF0B1014);
+                  root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  final ImageView back = new ImageView(this);
+                  back.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                  back.setAlpha(0.55f);
+                  root.addView(back, new FrameLayout.LayoutParams((int) (getResources().getDisplayMetrics().widthPixels * 0.55f),
+                      (int) (getResources().getDisplayMetrics().heightPixels * 0.55f), Gravity.TOP | Gravity.RIGHT));
+
+                  LinearLayout main = box(true, false);
+                  main.setPadding(dp(84), dp(18), dp(12), 0);
+                  main.addView(text("شاشتي سينما", 18, 0xFF2DD4BF, true));
+                  final TextView title = text("", 28, Color.WHITE, true);
+                  title.setSingleLine();
+                  final TextView meta = text("", 14, 0xFF99F6E4, false);
+                  final TextView plot = text("", 13, 0xFFE2E8F0, false);
+                  plot.setLines(3);
+                  plot.setEllipsize(TextUtils.TruncateAt.END);
+                  plot.setMaxWidth(dp(460));
+                  main.addView(title);
+                  main.addView(meta);
+                  main.addView(plot);
+                  final IptvChannel[] sel = { all.get(0) };
+                  final List<List<IptvChannel>> selRow = new ArrayList<>();
+                  selRow.add(all);
+                  LinearLayout buttons = box(false, false);
+                  final TextView playBtn = pill("▶  تشغيل", () -> playCinema(sel[0], selRow.get(0)));
+                  buttons.addView(playBtn);
+                  buttons.addView(pill("＋ قائمتي", () -> {
+                      toggleFav(sel[0]);
+                      Toast.makeText(this, isFav(sel[0]) ? "أضيف إلى قائمتي" : "أزيل من قائمتي", Toast.LENGTH_SHORT).show();
+                  }));
+                  main.addView(buttons);
+                  ScrollView sv = new ScrollView(this);
+                  final LinearLayout rows = box(true, false);
+                  sv.addView(rows);
+                  main.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1f));
+                  root.addView(main);
+
+                  final Handler h = new Handler(Looper.getMainLooper());
+                  final Runnable info = () -> {
+                      final IptvChannel c = sel[0];
+                      if (!c.plot.isEmpty() || !c.url.contains("/movie/") || TextUtils.isEmpty(prefs.getString(PREF_XT_HOST, ""))) return;
+                      final String id = c.url.substring(c.url.lastIndexOf('/') + 1).split("\\.")[0];
+                      new Thread(() -> {
+                          try {
+                              JSONObject o = new JSONObject(httpGetText(prefs.getString(PREF_XT_HOST, "") + "/player_api.php?username="
+                                  + URLEncoder.encode(prefs.getString(PREF_XT_USER, ""), "UTF-8") + "&password="
+                                  + URLEncoder.encode(prefs.getString(PREF_XT_PASS, ""), "UTF-8") + "&action=get_vod_info&vod_id=" + id)).getJSONObject("info");
+                              runOnUiThread(() -> {
+                                  c.plot = o.optString("plot", "");
+                                  if (sel[0] == c) plot.setText(c.plot);
+                              });
+                          } catch (Exception ignored) {}
+                      }).start();
+                  };
+                  final ShowList hero = (row, unused) -> {
+                      IptvChannel c = sel[0];
+                      title.setText(c.name);
+                      meta.setText((c.rating.isEmpty() ? "" : "★ " + c.rating + "   •   ") + c.group);
+                      plot.setText(c.plot);
+                      loadLogo(back, c.logo);
+                      h.removeCallbacks(info);
+                      h.postDelayed(info, 600L);
+                  };
+                  final ShowList addRow = (l, name) -> {
+                      if (l.isEmpty()) return;
+                      rows.addView(text(name, 16, Color.WHITE, true));
+                      HorizontalScrollView hs = new HorizontalScrollView(this);
+                      LinearLayout line = box(false, false);
+                      for (int i = 0; i < l.size() && i < 30; i++) {
+                          final IptvChannel c = l.get(i);
+                          final LinearLayout card = box(true, false);
+                          card.setFocusable(true);
+                          card.setClickable(true);
+                          card.setPadding(dp(4), dp(4), dp(4), dp(4));
+                          ImageView iv = new ImageView(this);
+                          iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                          iv.setBackgroundColor(0xFF1E293B);
+                          card.addView(iv, new LinearLayout.LayoutParams(dp(108), dp(156)));
+                          loadLogo(iv, c.logo);
+                          TextView n = text(c.name, 12, Color.WHITE, false);
+                          n.setSingleLine();
+                          card.addView(n, new LinearLayout.LayoutParams(dp(108), -2));
+                          card.setOnFocusChangeListener((v, f) -> {
+                              v.setBackground(ring(f));
+                              v.setScaleX(f ? 1.06f : 1f);
+                              v.setScaleY(f ? 1.06f : 1f);
+                              if (f) { sel[0] = c; selRow.set(0, l); hero.show(l, name); }
+                          });
+                          card.setOnClickListener(v -> playCinema(c, l));
+                          line.addView(card);
+                      }
+                      if (l.size() > 30) line.addView(pill("الكل (" + l.size() + ") ›", () -> pickFromNames(name, l)));
+                      hs.addView(line);
+                      rows.addView(hs);
+                  };
+                  final Map<String, List<IptvChannel>> groups = new LinkedHashMap<>();
+                  for (IptvChannel c : all) {
+                      String g = c.group.isEmpty() ? (kind == 1 ? "الأفلام" : "المسلسلات") : c.group;
+                      if (!groups.containsKey(g)) groups.put(g, new ArrayList<>());
+                      groups.get(g).add(c);
+                  }
+                  final Runnable home = () -> {
+                      rows.removeAllViews();
+                      List<IptvChannel> resume = new ArrayList<>();
+                      for (IptvChannel c : all) if (prefs.contains("pos_" + c.url.hashCode())) resume.add(c);
+                      addRow.show(resume, "متابعة المشاهدة");
+                      int count = 0;
+                      for (Map.Entry<String, List<IptvChannel>> e : groups.entrySet()) {
+                          addRow.show(e.getValue(), e.getKey());
+                          if (++count == 8) break;
+                      }
+                  };
+                  final ShowList only = (l, name) -> {
+                      if (l.isEmpty()) { Toast.makeText(this, "لا توجد نتائج", Toast.LENGTH_SHORT).show(); return; }
+                      rows.removeAllViews();
+                      addRow.show(l, name);
+                  };
+
+                  final LinearLayout rail = box(true, false);
+                  rail.setPadding(dp(6), dp(10), dp(6), dp(10));
+                  GradientDrawable rb = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC334155, 0xE6115E59 });
+                  rb.setCornerRadius(dp(30));
+                  rail.setBackground(rb);
+                  final String[] icons = { "🔍", "🏠", "🎬", "📺", "⭐", "🕘", "🗂" };
+                  final String[] labels = { "بحث", "الرئيسية", "أفلام", "مسلسلات", "قائمتي", "السجل", "التصنيفات" };
+                  final TextView[] items = new TextView[icons.length];
+                  final Runnable expand = () -> {
+                      boolean open = rail.hasFocus();
+                      for (int i = 0; i < items.length; i++) items[i].setText(open ? icons[i] + "  " + labels[i] : icons[i]);
+                  };
+                  for (int i = 0; i < icons.length; i++) {
+                      final int w = i;
+                      items[i] = pill(icons[i], () -> {
+                          if (w == 0) {
+                              final EditText et = new EditText(this);
+                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("بحث").setView(et)
+                                  .setPositiveButton("OK", (d, x) -> {
+                                      String q = et.getText().toString().trim().toLowerCase(Locale.ROOT);
+                                      List<IptvChannel> r = new ArrayList<>();
+                                      for (IptvChannel c : all) if (c.name.toLowerCase(Locale.ROOT).contains(q)) r.add(c);
+                                      only.show(r, "نتائج البحث");
+                                  }).show();
+                          } else if (w == 1) home.run();
+                          else if (w == 2 || w == 3) { dlg.dismiss(); openVodSection(w - 1); }
+                          else if (w == 4 || w == 5) {
+                              List<IptvChannel> r = new ArrayList<>();
+                              if (w == 4) { for (IptvChannel c : all) if (isFav(c)) r.add(c); }
+                              else for (IptvChannel x : loadHistory()) for (IptvChannel c : all) if (c.url.equals(x.url)) r.add(c);
+                              only.show(r, labels[w]);
+                          } else {
+                              final String[] g = groups.keySet().toArray(new String[0]);
+                              new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                                  .setTitle("التصنيفات").setItems(g, (d, x) -> only.show(groups.get(g[x]), g[x])).show();
+                          }
+                      });
+                      items[i].setPadding(dp(12), dp(7), dp(12), dp(7));
+                      items[i].setOnFocusChangeListener((v, f) -> {
+                          v.setAlpha(f ? 1f : 0.85f);
+                          ((GradientDrawable) v.getBackground()).setColor(f ? 0xFF2DD4BF : 0x000F766E);
+                          v.post(expand);
+                      });
+                      ((GradientDrawable) items[i].getBackground()).setColor(0x000F766E);
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                      lp.bottomMargin = dp(4);
+                      rail.addView(items[i], lp);
+                  }
+                  FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(-2, -2, Gravity.LEFT | Gravity.CENTER_VERTICAL);
+                  rlp.leftMargin = dp(12);
+                  root.addView(rail, rlp);
+
+                  dlg.setOnDismissListener(d -> h.removeCallbacksAndMessages(null));
+                  dlg.setContentView(root);
+                  home.run();
+                  hero.show(all, "");
+                  dlg.show();
+                  playBtn.requestFocus();
               }
 
               void openEpisodes(final String series, String id) {
@@ -6072,16 +6312,19 @@ jobs:
               }
           }
           EOF
-      - name: Build debug APK
+      - name: Build optimized ABI APKs
         run: |
           gradle :app:assembleDebug --console=plain > build.log 2>&1 || {
             echo "=== FIRST ERRORS ==="
-            grep -nE "MainActivity\.java:[0-9]+: error:|symbol:|location:|FAILED|FAILURE:|AAPT:|mergeDebugResources|Execution failed for task" build.log | head -n 60
+            grep -nE "MainActivity\.java:[0-9]+: error:|symbol:|location:|FAILED|FAILURE:|AAPT:|Execution failed for task" build.log | head -n 60
             echo "=== TAIL LOG ==="
             tail -n 60 build.log
             exit 1
           }
+          echo "=== APK SIZE REPORT ==="
+          find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -printf '%f %k KB\n' | sort
       - uses: actions/upload-artifact@v4
         with:
-          name: shashti-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: shashti-optimized-apks
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
