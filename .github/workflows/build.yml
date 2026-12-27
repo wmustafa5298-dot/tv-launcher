@@ -255,121 +255,158 @@ jobs:
 
                   TextView liveBadge = new TextView(this);
                   liveBadge.setText("● LIVE");
-                  liveBadge.setTextColor(Color.WHITE);
-                  liveBadge.setTextSize(14);
-                  liveBadge.setBackgroundColor(0xCCDC2626);
+                  liveBadge.setTextColor(0xFFB91C1C);
+                  liveBadge.setTextSize(16);
+                  liveBadge.setTypeface(null, android.graphics.Typeface.BOLD);
+                  liveBadge.setBackgroundColor(0xFFF8FAFC);
                   liveBadge.setPadding(18, 6, 18, 6);
                   FrameLayout.LayoutParams liveLp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
                   liveLp.setMargins(24, 20, 24, 0);
                   root.addView(liveBadge, liveLp);
 
+                  // InfoBar styled to closely match the supplied DVB reference.
                   infoBar = new LinearLayout(this);
                   infoBar.setOrientation(LinearLayout.VERTICAL);
-                  infoBar.setPadding(28, 14, 28, 16);
-                  GradientDrawable barBg = new GradientDrawable(
-                      GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[] { 0xD9111827, 0xF2060A12 }
-                  );
-                  infoBar.setBackground(barBg);
+                  infoBar.setPadding(0, 0, 0, dp(8));
+                  infoBar.setBackgroundColor(0xE8101110);
 
-                  LinearLayout topRow = new LinearLayout(this);
-                  topRow.setOrientation(LinearLayout.HORIZONTAL);
-                  topRow.setGravity(Gravity.CENTER_VERTICAL);
-
-                  chNum = new TextView(this);
-                  chNum.setTextColor(0xFFFACC15);
-                  chNum.setTextSize(26);
-                  chNum.setPadding(0, 0, 18, 0);
-                  topRow.addView(chNum);
+                  LinearLayout titleRow = new LinearLayout(this);
+                  titleRow.setOrientation(LinearLayout.HORIZONTAL);
+                  titleRow.setGravity(Gravity.CENTER_VERTICAL);
+                  titleRow.setPadding(dp(24), dp(2), dp(24), dp(2));
+                  titleRow.setBackgroundColor(0xB8000000);
 
                   chTitle = new TextView(this);
-                  chTitle.setTextColor(0xFF4ADE80);
-                  chTitle.setTextSize(22);
-                  topRow.addView(chTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+                  chTitle.setTextColor(0xFF35E52D);
+                  chTitle.setTextSize(25);
+                  chTitle.setSingleLine(true);
+                  chTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  titleRow.addView(chTitle, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  TextView qualityBadge = new TextView(this);
+                  qualityBadge.setText("UHD");
+                  qualityBadge.setTextColor(Color.WHITE);
+                  qualityBadge.setTextSize(12);
+                  qualityBadge.setTypeface(null, android.graphics.Typeface.BOLD);
+                  qualityBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                  qualityBadge.setBackground(makePill(0x665B6470, 0xFFE5E7EB));
+                  titleRow.addView(qualityBadge);
 
                   srcBadge = new TextView(this);
-                  srcBadge.setTextColor(Color.WHITE);
-                  srcBadge.setTextSize(13);
-                  srcBadge.setBackgroundColor(0x55334155);
-                  srcBadge.setPadding(12, 4, 12, 4);
-                  topRow.addView(srcBadge);
+                  srcBadge.setTextColor(0xFFD1D5DB);
+                  srcBadge.setTextSize(11);
+                  srcBadge.setPadding(dp(8), dp(2), dp(8), dp(2));
+                  titleRow.addView(srcBadge);
 
-                  infoBar.addView(topRow);
+                  infoBar.addView(titleRow, new LinearLayout.LayoutParams(-1, dp(42)));
 
-                  LinearLayout midRow = new LinearLayout(this);
-                  midRow.setOrientation(LinearLayout.HORIZONTAL);
-                  midRow.setGravity(Gravity.CENTER_VERTICAL);
-                  midRow.setPadding(0, 8, 0, 6);
+                  View thinDivider = new View(this);
+                  thinDivider.setBackgroundColor(0x553FFFFF);
+                  infoBar.addView(thinDivider, new LinearLayout.LayoutParams(-1, dp(1)));
 
-                  LinearLayout progCol = new LinearLayout(this);
-                  progCol.setOrientation(LinearLayout.VERTICAL);
+                  LinearLayout detailsRow = new LinearLayout(this);
+                  detailsRow.setOrientation(LinearLayout.HORIZONTAL);
+                  detailsRow.setGravity(Gravity.CENTER_VERTICAL);
+                  detailsRow.setPadding(dp(12), dp(8), dp(18), dp(5));
+
+                  LinearLayout channelBlock = new LinearLayout(this);
+                  channelBlock.setOrientation(LinearLayout.HORIZONTAL);
+                  channelBlock.setGravity(Gravity.CENTER_VERTICAL);
+                  channelBlock.setPadding(dp(4), 0, dp(16), 0);
+                  channelBlock.setBackground(makeSlantedPanel());
+
+                  TextView channelMark = new TextView(this);
+                  channelMark.setText("♥");
+                  channelMark.setTextColor(0xFFFF5B64);
+                  channelMark.setTextSize(28);
+                  channelMark.setPadding(0, 0, dp(8), 0);
+                  channelBlock.addView(channelMark);
+
+                  chNum = new TextView(this);
+                  chNum.setTextColor(Color.WHITE);
+                  chNum.setTextSize(27);
+                  chNum.setTypeface(null, android.graphics.Typeface.BOLD);
+                  channelBlock.addView(chNum);
+                  detailsRow.addView(channelBlock, new LinearLayout.LayoutParams(dp(190), dp(76)));
+
+                  LinearLayout epgBlock = new LinearLayout(this);
+                  epgBlock.setOrientation(LinearLayout.VERTICAL);
+                  epgBlock.setPadding(dp(18), 0, dp(16), 0);
+
                   TextView nowTv = new TextView(this);
-                  nowTv.setText("Live Stream • Active");
-                  nowTv.setTextColor(0xFF38BDF8);
-                  nowTv.setTextSize(15);
-                  progCol.addView(nowTv);
+                  nowTv.setText("معلومات البرنامج غير متاحة من السيرفر");
+                  nowTv.setTextColor(0xFF4B9BEA);
+                  nowTv.setTextSize(16);
+                  nowTv.setSingleLine(true);
+                  nowTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  epgBlock.addView(nowTv);
 
-                  statusTv = new TextView(this);
-                  statusTv.setText("Buffer --%  •  SD/HD/4K");
-                  statusTv.setTextColor(0xFFCBD5E1);
-                  statusTv.setTextSize(12);
-                  progCol.addView(statusTv);
-                  bufferBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-                  bufferBar.setMax(100);
-                  bufferBar.setProgress(0);
-                  LinearLayout.LayoutParams pbLp = new LinearLayout.LayoutParams(-1, 10);
-                  pbLp.topMargin = 6;
-                  progCol.addView(bufferBar, pbLp);
-                  midRow.addView(progCol, new LinearLayout.LayoutParams(0, -2, 1f));
+                  ProgressBar epgProgress = new ProgressBar(this, null,
+                      android.R.attr.progressBarStyleHorizontal);
+                  epgProgress.setMax(100);
+                  epgProgress.setProgress(0);
+                  epgProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF269FE8));
+                  LinearLayout.LayoutParams epgProgressLp = new LinearLayout.LayoutParams(-1, dp(5));
+                  epgProgressLp.topMargin = dp(7);
+                  epgBlock.addView(epgProgress, epgProgressLp);
+
+                  TextView nextTv = new TextView(this);
+                  nextTv.setText("البرنامج التالي: غير متوفر");
+                  nextTv.setTextColor(0xFF9CA3AF);
+                  nextTv.setTextSize(12);
+                  nextTv.setPadding(0, dp(5), 0, 0);
+                  epgBlock.addView(nextTv);
+                  detailsRow.addView(epgBlock, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   LinearLayout clockCol = new LinearLayout(this);
                   clockCol.setOrientation(LinearLayout.VERTICAL);
-                  clockCol.setGravity(Gravity.END);
-                  clockCol.setPadding(24, 0, 0, 0);
+                  clockCol.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+                  clockCol.setPadding(dp(12), 0, dp(4), 0);
+
                   TextView timeTv = new TextView(this);
                   timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
                   timeTv.setTextColor(Color.WHITE);
-                  timeTv.setTextSize(16);
+                  timeTv.setTextSize(17);
+                  timeTv.setTypeface(null, android.graphics.Typeface.BOLD);
                   clockCol.addView(timeTv);
+
                   TextView dateTv = new TextView(this);
                   dateTv.setText(new SimpleDateFormat("dd/MM/yyyy", Locale.US).format(new Date()));
-                  dateTv.setTextColor(0xFFCBD5E1);
+                  dateTv.setTextColor(0xFFE5E7EB);
                   dateTv.setTextSize(12);
                   clockCol.addView(dateTv);
-                  midRow.addView(clockCol);
+                  detailsRow.addView(clockCol, new LinearLayout.LayoutParams(dp(112), -2));
 
-                  infoBar.addView(midRow);
+                  infoBar.addView(detailsRow, new LinearLayout.LayoutParams(-1, dp(88)));
 
-                  LinearLayout botRow = new LinearLayout(this);
-                  botRow.setOrientation(LinearLayout.HORIZONTAL);
-                  botRow.setGravity(Gravity.CENTER_VERTICAL);
+                  LinearLayout bottomRow = new LinearLayout(this);
+                  bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+                  bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+                  bottomRow.setPadding(dp(22), dp(3), dp(24), 0);
 
                   metaTv = new TextView(this);
-                  metaTv.setTextColor(0xFF94A3B8);
+                  metaTv.setTextColor(0xFF8FEA45);
                   metaTv.setTextSize(12);
-                  botRow.addView(metaTv, new LinearLayout.LayoutParams(0, -2, 1f));
+                  metaTv.setSingleLine(true);
+                  metaTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                  bottomRow.addView(metaTv, new LinearLayout.LayoutParams(0, -2, 1f));
 
-                  Button extBtn = new Button(this);
-                  extBtn.setText("خارجي");
-                  extBtn.setOnClickListener(v -> {
-                      try {
-                          Intent ext = new Intent(Intent.ACTION_VIEW);
-                          ext.setDataAndType(Uri.parse(currentUrl()), "video/*");
-                          ext.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          startActivity(ext);
-                          finish();
-                      } catch (Exception e) {
-                          Toast.makeText(this, "لا يوجد مشغل خارجي", Toast.LENGTH_SHORT).show();
-                      }
-                  });
-                  botRow.addView(extBtn);
+                  statusTv = new TextView(this);
+                  statusTv.setText("Buffer --%");
+                  statusTv.setTextColor(0xFFD1D5DB);
+                  statusTv.setTextSize(11);
+                  statusTv.setPadding(dp(8), 0, dp(6), 0);
+                  bottomRow.addView(statusTv);
 
-                  Button closeBtn = new Button(this);
-                  closeBtn.setText("إغلاق");
-                  closeBtn.setOnClickListener(v -> finish());
-                  botRow.addView(closeBtn);
+                  bufferBar = new ProgressBar(this, null,
+                      android.R.attr.progressBarStyleHorizontal);
+                  bufferBar.setMax(100);
+                  bufferBar.setProgress(0);
+                  bufferBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF26A7F2));
+                  bufferBar.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFF52606D));
+                  bottomRow.addView(bufferBar, new LinearLayout.LayoutParams(dp(92), dp(8)));
 
-                  infoBar.addView(botRow);
+                  infoBar.addView(bottomRow, new LinearLayout.LayoutParams(-1, dp(24)));
 
                   FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
                   root.addView(infoBar, barLp);
@@ -403,6 +440,27 @@ jobs:
                   playIndex(currentIndex);
               }
 
+              private GradientDrawable makePill(int fill, int stroke) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(fill);
+                  d.setCornerRadius(dp(14));
+                  d.setStroke(dp(1), stroke);
+                  return d;
+              }
+
+              private GradientDrawable makeSlantedPanel() {
+                  GradientDrawable d = new GradientDrawable(
+                      GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0xAA202326, 0x55202020 });
+                  d.setCornerRadius(dp(3));
+                  d.setStroke(dp(1), 0x334B5563);
+                  return d;
+              }
+
+              private int dp(float value) {
+                  return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+              }
+
               private String currentTitle() {
                   return (currentIndex >= 0 && currentIndex < titles.size()) ? titles.get(currentIndex) : "IPTV";
               }
@@ -425,7 +483,7 @@ jobs:
                   chNum.setText(String.format(Locale.US, "%03d", currentIndex + 1));
                   chTitle.setText(title);
                   srcBadge.setText(source);
-                  metaTv.setText("[" + source + "]  PREV: Previous  •  AUDIO: Audio  •  SUBTITLE: Subtitles  •  ASPECT: Ratio  •  SLEEP: Timer");
+                  metaTv.setText("Via / " + source + "   •   LIVE IPTV");
 
                   handler.removeCallbacks(retryRunnable);
                   retryCount = 0;
