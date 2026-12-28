@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 94; versionName '50.44-LOOKS' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 95; versionName '50.45-PRO' }
 
               // Produce a smaller APK for each CPU architecture instead of bundling
               // every native VLC binary into one very large APK.
@@ -1845,6 +1845,25 @@ jobs:
                   final String[] aspect = { null };
                   nameTv.setTextColor(accent());
                   styleBar(bar);
+                  final int pro = prefs.getInt("ib_style", 0) - 5;
+                  final LinearLayout chips = box(false, false);
+                  final String ip = pro >= 0 ? localIpText() : "";
+                  if (pro >= 0) {
+                      chips.setPadding(0, dp(4), 0, dp(4));
+                      bar.addView(chips, 1);
+                      GradientDrawable nb = new GradientDrawable();
+                      nb.setColor(proColor(pro));
+                      nb.setCornerRadius(dp(10));
+                      numTv.setBackground(nb);
+                      numTv.setTextColor(Color.BLACK);
+                      numTv.setPadding(dp(16), 0, dp(16), 0);
+                      nameTv.setTextColor(pro == 0 ? proColor(0) : Color.WHITE);
+                      epgBar.setProgressTintList(android.content.res.ColorStateList.valueOf(proColor(pro)));
+                      timeTv.setTextSize(18);
+                      TextView keysTv = (TextView) bar.getChildAt(bar.getChildCount() - 1);
+                      keysTv.setTextColor(Color.WHITE);
+                      keysTv.setText("🔴 الصوت    🟢 الترجمة    🟡 القناة السابقة    🔵 القائمة");
+                  }
                   final LinearLayout vod = box(false, false);
                   vod.setPadding(dp(24), dp(16), dp(24), dp(16));
                   vod.setBackground(panelBg(true));
@@ -1946,6 +1965,21 @@ jobs:
                               if (aspect[0] != null) vlcPlayer.setAspectRatio(aspect[0]);
                           }
                           timeTv.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
+                          if (pro >= 0) {
+                              timeTv.setText(new SimpleDateFormat("EEE dd MMM   hh:mm a", Locale.US).format(new Date()) + "\n" + ip);
+                              chips.removeAllViews();
+                              int on = proColor(pro);
+                              chips.addView(chip("LIVE", on));
+                              Media.VideoTrack vt = vlcPlayer == null ? null : vlcPlayer.getCurrentVideoTrack();
+                              if (vt != null) {
+                                  chips.addView(chip(vt.height >= 2000 ? "4K" : vt.height >= 1000 ? "FHD" : vt.height >= 700 ? "HD" : "SD", on));
+                                  chips.addView(chip(vt.codec.toUpperCase(Locale.ROOT), on));
+                                  chips.addView(chip(vt.width + "x" + vt.height, 0xFFCBD5E1));
+                                  if (vt.frameRateDen > 0) chips.addView(chip((vt.frameRateNum / vt.frameRateDen) + " FPS", 0xFFCBD5E1));
+                              }
+                              if (vlcPlayer != null && vlcPlayer.getSpuTracksCount() > 0) chips.addView(chip("SUB", on));
+                              if (epgTv.length() > 0) chips.addView(chip("EPG", on));
+                          }
                           h.postDelayed(this, 1000L);
                       }
                   };
@@ -2100,6 +2134,10 @@ jobs:
                           return true;
                       }
                       if (k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_LAST_CHANNEL) { previous.run(); return true; }
+                      if (k == KeyEvent.KEYCODE_PROG_RED) { pickTrack("مسار الصوت", true); return true; }
+                      if (k == KeyEvent.KEYCODE_PROG_GREEN) { pickTrack("الترجمة", false); return true; }
+                      if (k == KeyEvent.KEYCODE_PROG_YELLOW) { previous.run(); return true; }
+                      if (k == KeyEvent.KEYCODE_PROG_BLUE) { showSide.run(); return true; }
                       if (k == KeyEvent.KEYCODE_INFO) {
                           if (bar.getVisibility() == View.VISIBLE) { h.removeCallbacks(hide); hide.run(); }
                           else showBar.run();
@@ -2388,8 +2426,8 @@ jobs:
                   GradientDrawable rb = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xCC334155, 0xE6115E59 });
                   rb.setCornerRadius(dp(30));
                   rail.setBackground(rb);
-                  final String[] icons = { "🔍", "🏠", "🎬", "📺", "⭐", "🕘", "🗂" };
-                  final String[] labels = { "بحث", "الرئيسية", "أفلام", "مسلسلات", "قائمتي", "السجل", "التصنيفات" };
+                  final String[] icons = { "🔍", "🏠", "🎬", "⭐", "🕘", "🗂" };
+                  final String[] labels = { "بحث", "الرئيسية", "أفلام ومسلسلات", "قائمتي", "السجل", "التصنيفات" };
                   final TextView[] items = new TextView[icons.length];
                   final Runnable expand = () -> {
                       boolean open = rail.hasFocus();
@@ -2408,10 +2446,11 @@ jobs:
                                       only.show(r, "نتائج البحث");
                                   }).show();
                           } else if (w == 1) home.run();
-                          else if (w == 2 || w == 3) { dlg.dismiss(); openVodSection(w - 1); }
-                          else if (w == 4 || w == 5) {
+                          else if (w == 2) openGlassMenu("أفلام ومسلسلات", new String[] { "🎬  الأفلام", "📼  المسلسلات" },
+                              new Runnable[] { () -> { dlg.dismiss(); openVodSection(1); }, () -> { dlg.dismiss(); openVodSection(2); } });
+                          else if (w == 3 || w == 4) {
                               List<IptvChannel> r = new ArrayList<>();
-                              if (w == 4) { for (IptvChannel c : all) if (isFav(c)) r.add(c); }
+                              if (w == 3) { for (IptvChannel c : all) if (isFav(c)) r.add(c); }
                               else for (IptvChannel x : loadHistory()) for (IptvChannel c : all) if (c.url.equals(x.url)) r.add(c);
                               only.show(r, labels[w]);
                           } else {
@@ -2531,7 +2570,11 @@ jobs:
                   final boolean right = style == 1;
                   final int side = right ? Gravity.RIGHT : Gravity.LEFT;
                   final int pal = PAL[prefs.getInt("sl_color", 0)];
-                  int w = (int) (getResources().getDisplayMetrics().widthPixels * (style == 3 ? 0.42f : style == 4 ? 0.23f : 0.30f));
+                  int w = (int) (getResources().getDisplayMetrics().widthPixels * (style >= 5 ? 0.38f : style == 3 ? 0.42f : style == 4 ? 0.23f : 0.30f));
+                  final List<View> follow = new ArrayList<>();
+                  final TextView head = text("‹   كل القنوات   ›", 18, Color.WHITE, true);
+                  head.setGravity(Gravity.CENTER);
+                  final TextView foot = text("", 12, style == 5 ? 0xFFEAB308 : 0xFF86EFAC, false);
 
                   final ListView lv = new ListView(this);
                   GradientDrawable lbg = new GradientDrawable();
@@ -2582,12 +2625,30 @@ jobs:
                           col.addView(g);
                           row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
                           if (isFav(c)) row.addView(text("★", 14, 0xFFFFC107, true));
+                          if (style >= 5) {
+                              String up = c.name.toUpperCase(Locale.ROOT);
+                              if (up.contains("H265") || up.contains("HEVC")) row.addView(chip("H265", 0xFFD1D5DB));
+                              if (up.contains("4K")) row.addView(chip("4K", 0xFFD1D5DB));
+                              else if (up.contains("HD")) row.addView(chip("HD", 0xFFD1D5DB));
+                          }
                           return row;
                       }
                   };
                   lv.setAdapter(ad);
                   FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(w, -1, side);
                   if (style == 2) llp.setMargins(dp(14), dp(14), dp(14), dp(14));
+                  if (style >= 5) {
+                      lbg.setColor(listColor(style == 5 ? 0x000000 : 0x0B1622) | 0x40000000);
+                      lbg.setStroke(dp(2), proColor(style - 5));
+                      llp.setMargins(0, dp(46), 0, dp(104));
+                      head.setBackgroundColor(listColor(style == 5 ? 0x000000 : 0x0B1622) | 0x60000000);
+                      foot.setBackground(frame(style - 5));
+                      foot.setPadding(dp(14), dp(8), dp(14), dp(8));
+                      root.addView(head, new FrameLayout.LayoutParams(w, dp(46), Gravity.TOP | Gravity.LEFT));
+                      root.addView(foot, new FrameLayout.LayoutParams(w, dp(104), Gravity.BOTTOM | Gravity.LEFT));
+                      follow.add(head);
+                      follow.add(foot);
+                  }
                   root.addView(lv, llp);
 
                   LinearLayout info = box(true, false);
@@ -2610,6 +2671,7 @@ jobs:
                   FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
                   if (right) ip.rightMargin = w; else ip.leftMargin = w + (style == 2 ? dp(28) : 0);
                   root.addView(info, ip);
+                  if (style >= 5) info.setVisibility(View.GONE);
 
                   final IndexPick show = p -> {
                       if (p < 0 || p >= shown.size()) return;
@@ -2617,6 +2679,8 @@ jobs:
                       big.setText((shown.get(p) + 1) + "   " + c.name);
                       sub.setText(c.group);
                       src.setText(c.source);
+                      foot.setText(c.source + "   " + c.group + "\n" + (shown.get(p) + 1) + " / " + list.size()
+                          + "\n🔴 المفضلة   🟡 بحث   🔵 محرر القنوات   ◀ الباقات");
                   };
                   lv.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
                       @Override public void onItemSelected(AdapterView<?> a, View v, int p, long id) { show.pick(p); animateRow(v); }
@@ -2653,6 +2717,7 @@ jobs:
 
                   final IndexPick panel = open -> {
                       int off = open == 1 ? gw : 0;
+                      for (View x : follow) x.setTranslationX(off);
                       glv.setVisibility(open == 1 ? View.VISIBLE : View.GONE);
                       FrameLayout.LayoutParams a = (FrameLayout.LayoutParams) lv.getLayoutParams();
                       if (right) a.rightMargin = off; else a.leftMargin = off + (style == 2 ? dp(14) : 0);
@@ -2675,6 +2740,7 @@ jobs:
                       }
                       shown.clear();
                       shown.addAll(result);
+                      head.setText("‹   " + labels.get(pos) + "   ›");
                       ad.notifyDataSetChanged();
                       panel.pick(0);
                       lv.setSelection(0);
@@ -2943,8 +3009,8 @@ jobs:
               }
 
               // ===== المظهر =====
-              static final String[] IB_STYLES = { "كلاسيكي سفلي", "بطاقة عائمة", "علوي", "مصغر", "بطاقة جانبية" };
-              static final String[] SL_STYLES = { "يسار كلاسيكي", "يمين", "بطاقة عائمة", "عريضة", "مصغرة" };
+              static final String[] IB_STYLES = { "كلاسيكي سفلي", "بطاقة عائمة", "علوي", "مصغر", "بطاقة جانبية", "احترافي ذهبي", "احترافي أخضر" };
+              static final String[] SL_STYLES = { "يسار كلاسيكي", "يمين", "بطاقة عائمة", "عريضة", "مصغرة", "لوحة ذهبية", "لوحة خضراء" };
               static final String[] PAL_NAMES = { "رمادي داكن", "أسود", "أزرق", "أخضر", "بنفسجي", "أحمر" };
               static final int[] PAL = { 0x14181D, 0x000000, 0x0B2A5B, 0x0B3D2E, 0x2E1065, 0x4C0519 };
               static final String[] ACC_NAMES = { "أصفر", "أخضر", "سماوي", "أبيض", "برتقالي", "وردي" };
@@ -2973,6 +3039,38 @@ jobs:
                   return g;
               }
 
+              int proColor(int v) { return v == 0 ? 0xFFEAB308 : 0xFF22C55E; }
+
+              GradientDrawable frame(int v) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(listColor(v == 0 ? 0x0A0A0C : 0x0A1628) | 0x40000000);
+                  g.setCornerRadius(dp(14));
+                  g.setStroke(dp(2), proColor(v));
+                  return g;
+              }
+
+              TextView chip(String label, int color) {
+                  TextView t = text(label, 11, Color.BLACK, true);
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(color);
+                  g.setCornerRadius(dp(5));
+                  t.setBackground(g);
+                  t.setPadding(dp(7), dp(2), dp(7), dp(2));
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+                  lp.setMargins(0, 0, dp(6), 0);
+                  t.setLayoutParams(lp);
+                  return t;
+              }
+
+              String localIpText() {
+                  try {
+                      for (java.net.NetworkInterface ni : Collections.list(java.net.NetworkInterface.getNetworkInterfaces()))
+                          for (java.net.InetAddress a : Collections.list(ni.getInetAddresses()))
+                              if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) return a.getHostAddress();
+                  } catch (Exception ignored) {}
+                  return "";
+              }
+
               void styleBar(LinearLayout bar) {
                   int st = prefs.getInt("ib_style", 0);
                   int sw = getResources().getDisplayMetrics().widthPixels;
@@ -2982,7 +3080,8 @@ jobs:
                   if (st == 3) { lp = new FrameLayout.LayoutParams((int) (sw * 0.6f), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); lp.bottomMargin = dp(14); }
                   if (st == 4) { lp = new FrameLayout.LayoutParams((int) (sw * 0.45f), -2, Gravity.BOTTOM | Gravity.LEFT); lp.setMargins(dp(20), 0, 0, dp(20)); }
                   bar.setLayoutParams(lp);
-                  bar.setBackground(panelBg(st == 1 || st == 3 || st == 4));
+                  if (st >= 5) lp.setMargins(dp(16), 0, dp(16), dp(10));
+                  bar.setBackground(st >= 5 ? frame(st - 5) : panelBg(st == 1 || st == 3 || st == 4));
                   if (st == 3) {
                       bar.setPadding(dp(18), dp(8), dp(18), dp(8));
                       bar.getChildAt(bar.getChildCount() - 1).setVisibility(View.GONE);
@@ -5932,7 +6031,6 @@ jobs:
                   side.setGravity(Gravity.CENTER_VERTICAL);
                   View[] sides = new View[] {
                       sideItem(tr("install"), "⚙", 0xFF4CAF50, this::openInstallIptvMenu),
-                      sideItem(tr("channel"), "📺", 0xFFD81B60, () -> openSections()),
                       sideItem(tr("settings"), "⚒", 0xFF00ACC1, () -> launchGlideAction("settings", () -> open(new Intent(Settings.ACTION_SETTINGS)))),
                       sideItem(tr("dvb_s2"), "📡", 0xFF1E88E5, () -> launchGlideAction("dvb_s2", this::launchGlide)),
                       sideItem(tr("launcher"), "🎛", 0xFF7E57C2, this::requestOpenLauncherSettingsGuarded),
@@ -5963,6 +6061,7 @@ jobs:
 
                   LinearLayout row1 = box(false, false);
                   FrameLayout onlineTv = card("ONLINE TV", tr("card_online"), 1, 0xFFE6916A, 0xFF3E1D3F, true, false, onlineArt, onlineArt != null);
+                  onlineTv.setOnClickListener(v -> openSections());
                   add(row1, onlineTv, 2.35f * pScale, 4);
                   add(row1, card("MOVIES", tr("card_movies"), 2, 0xFF1C4E68, 0xFF07121E, false, false, moviesArt, false), 1f * pScale, 4);
                   add(row1, card("SERIES", tr("card_series"), 3, 0xFF6B7785, 0xFF1A1F28, false, false, seriesArt, false), 1f * pScale, 4);
