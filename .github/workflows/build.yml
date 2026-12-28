@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 93; versionName '50.43-CLIPBOX' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 93; versionName '50.43-SAT-SIZE' }
 
               // Produce a smaller APK for each CPU architecture instead of bundling
               // every native VLC binary into one very large APK.
@@ -1329,7 +1329,11 @@ jobs:
                       Toast.makeText(this, "تم مسح القوائم", Toast.LENGTH_SHORT).show();
                   });
 
-                  for (View v : new View[] { rXt, rM3uUrl, rSt, rOpenCh, rGlide, rClear }) {
+                  View rAnt = appleGlassRow("📡 إعداد الهوائي والبحث عن القنوات (DVB-S2)", "Glide", () -> { dlg.dismiss(); launchGlideAction("install", this::launchGlide); });
+                  View rDvb = appleGlassRow("🛰 تشغيل الستلايت", "Glide", () -> { dlg.dismiss(); launchGlide(); });
+                  View rEdit = appleGlassRow("🗂 محرر قنوات الستلايت", "Glide", () -> { dlg.dismiss(); launchGlideAction("channel_editor", this::launchGlide); });
+                  View rCheck = appleGlassRow("🔎 فحص التيونر", "", this::checkTuner);
+                  for (View v : new View[] { rAnt, rDvb, rEdit, rCheck, rXt, rM3uUrl, rSt, rOpenCh, rGlide, rClear }) {
                       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                       lp.bottomMargin = dp(8);
                       list.addView(v, lp);
@@ -1345,6 +1349,32 @@ jobs:
                   dlg.show();
                   forceEntrance(panel, 0f, 0.94f, 0L, 200L);
                   rXt.requestFocus();
+              }
+
+              void checkTuner() {
+                  StringBuilder sb = new StringBuilder();
+                  boolean found = false;
+                  try {
+                      android.media.tv.TvInputManager tm = (android.media.tv.TvInputManager) getSystemService(Context.TV_INPUT_SERVICE);
+                      if (tm != null) {
+                          for (android.media.tv.TvInputInfo in : tm.getTvInputList()) {
+                              boolean tuner = in.getType() == android.media.tv.TvInputInfo.TYPE_TUNER;
+                              found |= tuner;
+                              sb.append(tuner ? "📡 " : "• ").append(in.loadLabel(this)).append('\n').append(in.getId()).append("\n\n");
+                          }
+                      }
+                  } catch (Exception e) {
+                      sb.append(e.getMessage());
+                  }
+                  String head = found ? "يوجد تيونر مسجل في نظام Android TV.\n\n"
+                      : "لا يوجد تيونر متاح للتطبيقات. الغالب أنه خاص بتطبيق الشركة (Glide).\n\n";
+                  AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                      .setTitle("فحص التيونر")
+                      .setMessage(head + sb)
+                      .setNegativeButton(tr("close"), null);
+                  if (found) b.setPositiveButton("فتح قنوات التيونر", (d, w) ->
+                      open(new Intent(Intent.ACTION_VIEW, android.media.tv.TvContract.Channels.CONTENT_URI)));
+                  b.show();
               }
 
               void openXtreamDialog(final TextView statusTv) {
@@ -2141,7 +2171,6 @@ jobs:
 
               // ===== واجهة شاشتي سينما =====
               interface ShowList { void show(List<IptvChannel> l, String title); }
-              interface BrandList { void show(String[] brands, String title); }
 
               GradientDrawable ring(boolean on) {
                   GradientDrawable g = new GradientDrawable();
