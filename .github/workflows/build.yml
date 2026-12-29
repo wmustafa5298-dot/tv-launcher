@@ -203,6 +203,9 @@ jobs:
               private TextView chTitle;
               private TextView srcBadge;
               private TextView metaTv;
+              private FrameLayout channelMenuOverlay;
+              private LinearLayout channelMenuItems;
+              private int channelMenuSelection = 0;
 
               private ArrayList<String> titles = new ArrayList<>();
               private ArrayList<String> urls = new ArrayList<>();
@@ -413,6 +416,178 @@ jobs:
                   player.play();
               }
 
+              private int menuDp(float value) {
+                  return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+              }
+
+              private GradientDrawable menuShape(int color, int stroke, int radius) {
+                  GradientDrawable d = new GradientDrawable();
+                  d.setColor(color);
+                  d.setCornerRadius(menuDp(radius));
+                  if (stroke != 0) d.setStroke(menuDp(2), stroke);
+                  return d;
+              }
+
+              private TextView menuText(String value, int size, int color, boolean bold) {
+                  TextView t = new TextView(this);
+                  t.setText(value);
+                  t.setTextSize(size);
+                  t.setTextColor(color);
+                  t.setGravity(Gravity.CENTER_VERTICAL);
+                  if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD);
+                  return t;
+              }
+
+              private void showChannelMenu() {
+                  if (channelMenuOverlay != null) {
+                      channelMenuOverlay.setVisibility(View.VISIBLE);
+                      renderChannelMenuSelection();
+                      return;
+                  }
+                  handler.removeCallbacks(hideInfoBarRunnable);
+                  if (infoBar != null) infoBar.setVisibility(View.GONE);
+
+                  channelMenuOverlay = new FrameLayout(this);
+                  channelMenuOverlay.setBackgroundColor(0xCC020817);
+                  FrameLayout.LayoutParams overlayLp = new FrameLayout.LayoutParams(-1, -1);
+                  channelMenuOverlay.setFocusable(true);
+                  channelMenuOverlay.setFocusableInTouchMode(true);
+
+                  LinearLayout panel = new LinearLayout(this);
+                  panel.setOrientation(LinearLayout.VERTICAL);
+                  panel.setPadding(menuDp(30), menuDp(20), menuDp(30), menuDp(24));
+                  GradientDrawable panelBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                      new int[] { 0xF20A1730, 0xF9000715 });
+                  panelBg.setCornerRadius(menuDp(22));
+                  panelBg.setStroke(menuDp(2), 0xFF176FC8);
+                  panel.setBackground(panelBg);
+                  FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
+                      (int)(getResources().getDisplayMetrics().widthPixels * 0.78f), -2, Gravity.CENTER);
+                  channelMenuOverlay.addView(panel, panelLp);
+
+                  TextView title = menuText("Setting", 25, Color.WHITE, true);
+                  title.setGravity(Gravity.CENTER);
+                  GradientDrawable header = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                      new int[] { 0xFF0875D1, 0xFF20B8F2, 0xFF0755B5 });
+                  header.setCornerRadius(menuDp(28));
+                  title.setBackground(header);
+                  title.setPadding(menuDp(18), menuDp(9), menuDp(18), menuDp(9));
+                  LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, menuDp(54));
+                  titleLp.bottomMargin = menuDp(18);
+                  panel.addView(title, titleLp);
+
+                  LinearLayout icons = new LinearLayout(this);
+                  icons.setOrientation(LinearLayout.HORIZONTAL);
+                  icons.setGravity(Gravity.CENTER);
+                  String[] glyphs = { "▤", "★", "◀", "♫", "CC", "▣", "ⓘ" };
+                  int[] iconColors = { 0xFF078DDC, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8 };
+                  for (int i = 0; i < glyphs.length; i++) {
+                      TextView tile = menuText(glyphs[i], 25, Color.WHITE, true);
+                      tile.setGravity(Gravity.CENTER);
+                      tile.setBackground(menuShape(iconColors[i], 0xFF42C7FF, 14));
+                      LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(0, menuDp(62), 1f);
+                      tileLp.setMargins(menuDp(4), 0, menuDp(4), menuDp(16));
+                      icons.addView(tile, tileLp);
+                  }
+                  panel.addView(icons);
+
+                  channelMenuItems = new LinearLayout(this);
+                  channelMenuItems.setOrientation(LinearLayout.VERTICAL);
+                  String[] options = {
+                      "Channel List     •     قائمة القنوات",
+                      "Favorites       •     القنوات المفضلة",
+                      "Previous Channel •     القناة السابقة",
+                      "Audio Track      •     مسار الصوت",
+                      "Subtitle         •     الترجمة",
+                      "Aspect Ratio     •     نسبة الشاشة",
+                      "Sleep Timer      •     مؤقت النوم",
+                      "Stream Info      •     معلومات البث",
+                      "Exit Player      •     خروج من المشغل"
+                  };
+                  for (int i = 0; i < options.length; i++) {
+                      final int index = i;
+                      TextView row = menuText(options[i], 17, 0xFFEAF5FF, false);
+                      row.setPadding(menuDp(16), menuDp(7), menuDp(16), menuDp(7));
+                      row.setMinHeight(menuDp(37));
+                      row.setOnClickListener(v -> { channelMenuSelection = index; runChannelMenuAction(index); });
+                      channelMenuItems.addView(row);
+                  }
+                  panel.addView(channelMenuItems, new LinearLayout.LayoutParams(-1, -2));
+
+                  TextView footer = menuText("▲ / ▼ اختيار     OK تأكيد     MENU / BACK إغلاق", 12, 0xFF9CCBEE, false);
+                  footer.setGravity(Gravity.CENTER);
+                  LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(-1, menuDp(38));
+                  footerLp.topMargin = menuDp(10);
+                  panel.addView(footer, footerLp);
+
+                  channelMenuOverlay.setOnClickListener(v -> hideChannelMenu());
+                  addContentView(channelMenuOverlay, overlayLp);
+                  renderChannelMenuSelection();
+                  channelMenuOverlay.requestFocus();
+              }
+
+              private void renderChannelMenuSelection() {
+                  if (channelMenuItems == null) return;
+                  for (int i = 0; i < channelMenuItems.getChildCount(); i++) {
+                      TextView row = (TextView) channelMenuItems.getChildAt(i);
+                      boolean selected = i == channelMenuSelection;
+                      row.setTextColor(selected ? Color.WHITE : 0xFFEAF5FF);
+                      row.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                      row.setBackground(selected
+                          ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xFF0879D8, 0xFF00A9F0, 0xFF0879D8 })
+                          : menuShape(0x00000000, 0, 8));
+                  }
+              }
+
+              private void hideChannelMenu() {
+                  if (channelMenuOverlay != null) {
+                      android.view.ViewGroup parent = (android.view.ViewGroup) channelMenuOverlay.getParent();
+                      if (parent != null) parent.removeView(channelMenuOverlay);
+                      channelMenuOverlay = null;
+                      channelMenuItems = null;
+                  }
+              }
+
+              private void runChannelMenuAction(int index) {
+                  hideChannelMenu();
+                  switch (index) {
+                      case 0: showChannelPicker(); break;
+                      case 1: Toast.makeText(this, "المفضلة تدار من قائمة القنوات الرئيسية", Toast.LENGTH_LONG).show(); break;
+                      case 2: if (urls.size() > 1) playIndex(currentIndex - 1); break;
+                      case 3: Toast.makeText(this, "مسارات الصوت تعتمد على البث الحالي", Toast.LENGTH_SHORT).show(); break;
+                      case 4: Toast.makeText(this, "الترجمة تعتمد على توفرها في البث", Toast.LENGTH_SHORT).show(); break;
+                      case 5: cycleAspectRatio(); break;
+                      case 6: Toast.makeText(this, "مؤقت النوم غير مفعل في هذا المشغل", Toast.LENGTH_SHORT).show(); break;
+                      case 7: showInfoBarTemporarily(); break;
+                      case 8: finish(); break;
+                  }
+              }
+
+              private void showChannelPicker() {
+                  if (titles == null || titles.isEmpty()) return;
+                  String[] labels = titles.toArray(new String[0]);
+                  new android.app.AlertDialog.Builder(this)
+                      .setTitle("Channel List")
+                      .setSingleChoiceItems(labels, currentIndex, (dialog, which) -> {
+                          dialog.dismiss();
+                          playIndex(which);
+                      })
+                      .setNegativeButton("إغلاق", (dialog, which) -> dialog.dismiss())
+                      .show();
+              }
+
+              private void cycleAspectRatio() {
+                  if (playerView == null) return;
+                  int mode = playerView.getResizeMode();
+                  int next = mode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                      ? androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                      : mode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                          ? androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
+                          : androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
+                  playerView.setResizeMode(next);
+                  Toast.makeText(this, next == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT ? "Fit" : next == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM ? "Zoom" : "Stretch", Toast.LENGTH_SHORT).show();
+              }
+
               private void showInfoBarTemporarily() {
                   if (infoBar == null) return;
                   infoBar.setVisibility(View.VISIBLE);
@@ -435,6 +610,7 @@ jobs:
                   if (event.getAction() == KeyEvent.ACTION_DOWN) {
                       int k = event.getKeyCode();
                       if (k == KeyEvent.KEYCODE_BACK) {
+                          if (channelMenuOverlay != null) { hideChannelMenu(); return true; }
                           finish();
                           return true;
                       }
@@ -446,8 +622,14 @@ jobs:
                           playIndex(currentIndex + 1);
                           return true;
                       }
-                      if (k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU
-                          || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
+                      if (channelMenuOverlay != null) {
+                          if (k == KeyEvent.KEYCODE_DPAD_UP) { channelMenuSelection = Math.max(0, channelMenuSelection - 1); renderChannelMenuSelection(); return true; }
+                          if (k == KeyEvent.KEYCODE_DPAD_DOWN) { channelMenuSelection = Math.min(channelMenuItems.getChildCount() - 1, channelMenuSelection + 1); renderChannelMenuSelection(); return true; }
+                          if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) { runChannelMenuAction(channelMenuSelection); return true; }
+                          if (k == KeyEvent.KEYCODE_MENU) { hideChannelMenu(); return true; }
+                      }
+                      if (k == KeyEvent.KEYCODE_MENU) { showChannelMenu(); return true; }
+                      if (k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
                           toggleInfoBar();
                           return true;
                       }
