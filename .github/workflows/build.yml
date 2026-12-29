@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 100; versionName '50.50-STYLES' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 101; versionName '50.51-TIGER-IPAUDIO' }
 
               // Produce a smaller APK for each CPU architecture instead of bundling
               // every native VLC binary into one very large APK.
@@ -182,8 +182,6 @@ jobs:
           import androidx.media3.exoplayer.ExoPlayer;
           import androidx.media3.ui.PlayerView;
           import java.text.SimpleDateFormat;
-          import java.io.BufferedReader;
-          import java.io.InputStreamReader;
           import java.util.ArrayList;
           import java.util.Date;
           import java.util.Locale;
@@ -197,24 +195,14 @@ jobs:
               public static final String EXTRA_URLS = "urls";
               public static final String EXTRA_SOURCES = "sources";
               public static final String EXTRA_INDEX = "index";
-              public static final String EXTRA_AUDIO_MODE = "audio_mode";
 
               private ExoPlayer player;
-              private ExoPlayer ipAudioPlayer;
               private PlayerView playerView;
-              private static final int REQ_PLAYER_AUDIO_M3U = 207;
-              private final ArrayList<String> ipAudioTitles = new ArrayList<>();
-              private final ArrayList<String> ipAudioUrls = new ArrayList<>();
               private LinearLayout infoBar;
               private TextView chNum;
               private TextView chTitle;
               private TextView srcBadge;
               private TextView metaTv;
-              private FrameLayout channelMenuOverlay;
-              private LinearLayout channelMenuItems;
-              private int channelMenuSelection = 0;
-              private boolean audioMode = false;
-              private TextView audioNowPlaying;
 
               private ArrayList<String> titles = new ArrayList<>();
               private ArrayList<String> urls = new ArrayList<>();
@@ -232,7 +220,6 @@ jobs:
 
                   MainActivity.installCrashLogger(this);
                   try { new java.io.File(getFilesDir(), "player_running").createNewFile(); } catch (Exception ignored) {}
-                  audioMode = getIntent().getBooleanExtra(EXTRA_AUDIO_MODE, false);
                   ArrayList<String> tExtra = getIntent().getStringArrayListExtra(EXTRA_TITLES);
                   ArrayList<String> uExtra = getIntent().getStringArrayListExtra(EXTRA_URLS);
                   ArrayList<String> sExtra = getIntent().getStringArrayListExtra(EXTRA_SOURCES);
@@ -261,32 +248,6 @@ jobs:
                   playerView = new PlayerView(this);
                   playerView.setUseController(false);
                   root.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
-                  if (audioMode) {
-                      playerView.setVisibility(View.GONE);
-                      LinearLayout audioPanel = new LinearLayout(this);
-                      audioPanel.setOrientation(LinearLayout.VERTICAL);
-                      audioPanel.setGravity(Gravity.CENTER);
-                      audioPanel.setPadding(36, 28, 36, 28);
-                      GradientDrawable audioBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                          new int[] { 0xFF10243B, 0xFF030712 });
-                      audioBg.setCornerRadius(menuDp(22));
-                      audioBg.setStroke(menuDp(2), 0xFF168BDB);
-                      audioPanel.setBackground(audioBg);
-                      TextView audioIcon = new TextView(this);
-                      audioIcon.setText("♫"); audioIcon.setTextColor(0xFF38BDF8); audioIcon.setTextSize(64);
-                      audioPanel.addView(audioIcon);
-                      audioNowPlaying = new TextView(this);
-                      audioNowPlaying.setTextColor(Color.WHITE); audioNowPlaying.setTextSize(24);
-                      audioNowPlaying.setGravity(Gravity.CENTER);
-                      audioPanel.addView(audioNowPlaying);
-                      TextView audioHint = new TextView(this);
-                      audioHint.setText("IP AUDIO  •  M3U PLAYLIST"); audioHint.setTextColor(0xFF94A3B8);
-                      audioHint.setTextSize(13); audioHint.setPadding(0, 14, 0, 0);
-                      audioPanel.addView(audioHint);
-                      FrameLayout.LayoutParams audioLp = new FrameLayout.LayoutParams(
-                          (int)(getResources().getDisplayMetrics().widthPixels * 0.55f), -2, Gravity.CENTER);
-                      root.addView(audioPanel, audioLp);
-                  }
 
                   TextView liveBadge = new TextView(this);
                   liveBadge.setText("● LIVE");
@@ -323,9 +284,8 @@ jobs:
                   topRow.addView(chTitle, new LinearLayout.LayoutParams(0, -2, 1f));
 
                   srcBadge = new TextView(this);
-                  srcBadge.setText("TIGER ONE BILLION");
                   srcBadge.setTextColor(Color.WHITE);
-                  srcBadge.setTextSize(11);
+                  srcBadge.setTextSize(13);
                   srcBadge.setBackgroundColor(0x55334155);
                   srcBadge.setPadding(12, 4, 12, 4);
                   topRow.addView(srcBadge);
@@ -340,7 +300,7 @@ jobs:
                   LinearLayout progCol = new LinearLayout(this);
                   progCol.setOrientation(LinearLayout.VERTICAL);
                   TextView nowTv = new TextView(this);
-                  nowTv.setText("TIGER ONE BILLION MODE  •  LIVE");
+                  nowTv.setText("Live Stream • Active");
                   nowTv.setTextColor(0xFF38BDF8);
                   nowTv.setTextSize(15);
                   progCol.addView(nowTv);
@@ -401,22 +361,6 @@ jobs:
                   botRow.addView(closeBtn);
 
                   infoBar.addView(botRow);
-                  LinearLayout signalRow = new LinearLayout(this);
-                  signalRow.setGravity(Gravity.CENTER_VERTICAL);
-                  signalRow.setPadding(0, menuDp(8), 0, 0);
-                  TextView signalLabel = menuText("S", 12, 0xFFE5E7EB, true);
-                  signalRow.addView(signalLabel);
-                  ProgressBar signalS = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-                  signalS.setMax(100); signalS.setProgress(100);
-                  LinearLayout.LayoutParams sigLp = new LinearLayout.LayoutParams(0, menuDp(8), 1f);
-                  sigLp.setMargins(menuDp(8), 0, menuDp(14), 0); signalRow.addView(signalS, sigLp);
-                  TextView qualityLabel = menuText("Q", 12, 0xFFE5E7EB, true);
-                  signalRow.addView(qualityLabel);
-                  ProgressBar signalQ = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-                  signalQ.setMax(100); signalQ.setProgress(76);
-                  LinearLayout.LayoutParams qLp = new LinearLayout.LayoutParams(0, menuDp(8), 1f);
-                  qLp.setMargins(menuDp(8), 0, 0, 0); signalRow.addView(signalQ, qLp);
-                  infoBar.addView(signalRow);
 
                   FrameLayout.LayoutParams barLp = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
                   root.addView(infoBar, barLp);
@@ -460,255 +404,13 @@ jobs:
 
                   chNum.setText(String.format(Locale.US, "%03d", currentIndex + 1));
                   chTitle.setText(title);
-                  if (audioNowPlaying != null) audioNowPlaying.setText(title);
                   srcBadge.setText(source);
-                  metaTv.setText("TIGER ONE BILLION MODE  |  [" + source + "]  |  ▲/▼ Channel  •  MENU Options");
+                  metaTv.setText("[" + source + "]  ▲/▼: Switch Channel  •  OK: InfoBar  •  BACK: Exit");
 
                   showInfoBarTemporarily();
                   player.setMediaItem(MediaItem.fromUri(Uri.parse(url)));
                   player.prepare();
                   player.play();
-              }
-
-              private int menuDp(float value) {
-                  return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-              }
-
-              private GradientDrawable menuShape(int color, int stroke, int radius) {
-                  GradientDrawable d = new GradientDrawable();
-                  d.setColor(color);
-                  d.setCornerRadius(menuDp(radius));
-                  if (stroke != 0) d.setStroke(menuDp(2), stroke);
-                  return d;
-              }
-
-              private TextView menuText(String value, int size, int color, boolean bold) {
-                  TextView t = new TextView(this);
-                  t.setText(value);
-                  t.setTextSize(size);
-                  t.setTextColor(color);
-                  t.setGravity(Gravity.CENTER_VERTICAL);
-                  if (bold) t.setTypeface(null, android.graphics.Typeface.BOLD);
-                  return t;
-              }
-
-              private void showChannelMenu() {
-                  if (channelMenuOverlay != null) {
-                      channelMenuOverlay.setVisibility(View.VISIBLE);
-                      renderChannelMenuSelection();
-                      return;
-                  }
-                  handler.removeCallbacks(hideInfoBarRunnable);
-                  if (infoBar != null) infoBar.setVisibility(View.GONE);
-                  channelMenuSelection = currentIndex;
-                  channelMenuOverlay = new FrameLayout(this);
-                  channelMenuOverlay.setBackgroundColor(0x22000000);
-                  channelMenuOverlay.setFocusable(true);
-                  channelMenuOverlay.setFocusableInTouchMode(true);
-                  LinearLayout panel = new LinearLayout(this);
-                  panel.setOrientation(LinearLayout.VERTICAL);
-                  panel.setPadding(menuDp(16), menuDp(14), menuDp(14), menuDp(12));
-                  GradientDrawable panelBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[] { 0xE809101A, 0xF2080C12 });
-                  panelBg.setStroke(menuDp(1), 0xFF65798D);
-                  panel.setBackground(panelBg);
-                  FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
-                      (int)(getResources().getDisplayMetrics().widthPixels * 0.44f), -1, Gravity.LEFT | Gravity.CENTER_VERTICAL);
-                  channelMenuOverlay.addView(panel, panelLp);
-                  TextView title = menuText("TIGER ONE BILLION MODE  •  قائمة القنوات", 17, Color.WHITE, true);
-                  title.setGravity(Gravity.CENTER_VERTICAL);
-                  title.setPadding(menuDp(8), 0, menuDp(8), menuDp(8));
-                  panel.addView(title, new LinearLayout.LayoutParams(-1, menuDp(42)));
-                  Button audioTrackButton = new Button(this);
-                  audioTrackButton.setText("♫  مسار الصوت  •  IP Audio M3U");
-                  audioTrackButton.setAllCaps(false);
-                  audioTrackButton.setOnClickListener(v -> openIpAudioPicker());
-                  panel.addView(audioTrackButton, new LinearLayout.LayoutParams(-1, menuDp(46)));
-                  Button stopAudioButton = new Button(this);
-                  stopAudioButton.setText("إيقاف مسار الصوت الإضافي");
-                  stopAudioButton.setAllCaps(false);
-                  stopAudioButton.setOnClickListener(v -> stopIpAudio());
-                  panel.addView(stopAudioButton, new LinearLayout.LayoutParams(-1, menuDp(40)));
-                  channelMenuItems = new LinearLayout(this);
-                  channelMenuItems.setOrientation(LinearLayout.VERTICAL);
-                  android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-                  scroll.setFillViewport(false);
-                  scroll.addView(channelMenuItems);
-                  panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-                  LinearLayout shiftRow = new LinearLayout(this);
-                  Button back60 = new Button(this); back60.setText("⏪ 60 ثانية");
-                  back60.setOnClickListener(v -> seekTimeShift(-60000L));
-                  Button forward60 = new Button(this); forward60.setText("60 ثانية ⏩");
-                  forward60.setOnClickListener(v -> seekTimeShift(60000L));
-                  shiftRow.addView(back60, new LinearLayout.LayoutParams(0, menuDp(42), 1f));
-                  shiftRow.addView(forward60, new LinearLayout.LayoutParams(0, menuDp(42), 1f));
-                  panel.addView(shiftRow);
-                  TextView footer = menuText("S 100%     Q 76%     ▲ / ▼ تنقل  •  OK تشغيل", 11, 0xFFB8C8DA, false);
-                  footer.setGravity(Gravity.CENTER);
-                  panel.addView(footer, new LinearLayout.LayoutParams(-1, menuDp(34)));
-                  channelMenuOverlay.setOnClickListener(v -> hideChannelMenu());
-                  addContentView(channelMenuOverlay, new FrameLayout.LayoutParams(-1, -1));
-                  renderChannelMenuSelection();
-                  channelMenuOverlay.requestFocus();
-              }
-
-              private void renderChannelMenuSelection() {
-                  if (channelMenuItems == null) return;
-                  channelMenuItems.removeAllViews();
-                  for (int i = 0; i < titles.size(); i++) {
-                      final int index = i;
-                      LinearLayout row = new LinearLayout(this);
-                      row.setGravity(Gravity.CENTER_VERTICAL);
-                      row.setPadding(menuDp(8), 0, menuDp(8), 0);
-                      TextView number = menuText(String.valueOf(i + 1), 12, 0xFF64D58B, true);
-                      row.addView(number, new LinearLayout.LayoutParams(menuDp(28), menuDp(42)));
-                      TextView name = menuText(titles.get(i), 14, Color.WHITE, i == channelMenuSelection);
-                      row.addView(name, new LinearLayout.LayoutParams(0, menuDp(42), 1f));
-                      TextView badges = menuText("$  SUB  HD", 10, 0xFFE6EDF5, true);
-                      row.addView(badges, new LinearLayout.LayoutParams(-2, menuDp(42)));
-                      row.setBackground(i == channelMenuSelection
-                          ? menuShape(0xCC0759A8, 0xFF27A9FF, 8)
-                          : menuShape(0x33202B3A, 0x554A6078, 8));
-                      LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, menuDp(44));
-                      rowLp.bottomMargin = menuDp(4);
-                      row.setOnClickListener(v -> { channelMenuSelection = index; playIndex(index); hideChannelMenu(); });
-                      channelMenuItems.addView(row, rowLp);
-                  }
-              }
-
-              private void openIpAudioPicker() {
-                  try {
-                      Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                      pick.addCategory(Intent.CATEGORY_OPENABLE);
-                      pick.setType("audio/*");
-                      pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "application/x-mpegURL", "text/plain", "audio/*" });
-                      startActivityForResult(Intent.createChooser(pick, "اختر ملف M3U لمسار الصوت"), REQ_PLAYER_AUDIO_M3U);
-                  } catch (Exception e) {
-                      Toast.makeText(this, "تعذر فتح ملفات الصوت", Toast.LENGTH_SHORT).show();
-                  }
-              }
-
-              @Override
-              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-                  super.onActivityResult(requestCode, resultCode, data);
-                  if (requestCode != REQ_PLAYER_AUDIO_M3U || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-                  Uri uri = data.getData();
-                  try {
-                      getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                  } catch (Exception ignored) {}
-                  new Thread(() -> {
-                      ArrayList<String> parsedNames = new ArrayList<>();
-                      ArrayList<String> parsedUrls = new ArrayList<>();
-                      String pendingName = null;
-                      try (BufferedReader reader = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri), "UTF-8"))) {
-                          String line;
-                          while ((line = reader.readLine()) != null) {
-                              line = line.trim();
-                              if (line.isEmpty()) continue;
-                              if (line.startsWith("#EXTINF")) {
-                                  int comma = line.lastIndexOf(',');
-                                  pendingName = comma >= 0 ? line.substring(comma + 1).trim() : "IP Audio " + (parsedNames.size() + 1);
-                              } else if (!line.startsWith("#") && (line.startsWith("http://") || line.startsWith("https://"))) {
-                                  parsedUrls.add(line);
-                                  parsedNames.add(pendingName == null || pendingName.isEmpty() ? "IP Audio " + parsedUrls.size() : pendingName);
-                                  pendingName = null;
-                              }
-                          }
-                      } catch (Exception e) {
-                          runOnUiThread(() -> Toast.makeText(this, "تعذر قراءة ملف M3U الصوتي", Toast.LENGTH_LONG).show());
-                          return;
-                      }
-                      runOnUiThread(() -> {
-                          ipAudioTitles.clear(); ipAudioTitles.addAll(parsedNames);
-                          ipAudioUrls.clear(); ipAudioUrls.addAll(parsedUrls);
-                          if (ipAudioUrls.isEmpty()) {
-                              Toast.makeText(this, "لم يتم العثور على روابط صوتية داخل الملف", Toast.LENGTH_LONG).show();
-                              return;
-                          }
-                          showIpAudioChoices();
-                      });
-                  }).start();
-              }
-
-              private void showIpAudioChoices() {
-                  String[] labels = ipAudioTitles.toArray(new String[0]);
-                  new android.app.AlertDialog.Builder(this)
-                      .setTitle("مسار الصوت  •  TIGER ONE BILLION")
-                      .setItems(labels, (dialog, which) -> playIpAudio(which))
-                      .setNegativeButton("إلغاء", null)
-                      .show();
-              }
-
-              private void playIpAudio(int index) {
-                  if (index < 0 || index >= ipAudioUrls.size()) return;
-                  try {
-                      if (ipAudioPlayer != null) { ipAudioPlayer.release(); ipAudioPlayer = null; }
-                      ipAudioPlayer = new ExoPlayer.Builder(this).build();
-                      ipAudioPlayer.setMediaItem(MediaItem.fromUri(Uri.parse(ipAudioUrls.get(index))));
-                      ipAudioPlayer.prepare();
-                      ipAudioPlayer.play();
-                      Toast.makeText(this, "مسار الصوت: " + ipAudioTitles.get(index), Toast.LENGTH_LONG).show();
-                  } catch (Exception e) {
-                      Toast.makeText(this, "تعذر تشغيل مسار الصوت المحدد", Toast.LENGTH_SHORT).show();
-                  }
-              }
-
-              private void stopIpAudio() {
-                  if (ipAudioPlayer != null) {
-                      ipAudioPlayer.release();
-                      ipAudioPlayer = null;
-                      Toast.makeText(this, "تم إيقاف مسار الصوت الإضافي", Toast.LENGTH_SHORT).show();
-                  }
-              }
-
-              private void hideChannelMenu() {
-                  if (channelMenuOverlay != null) {
-                      android.view.ViewGroup parent = (android.view.ViewGroup) channelMenuOverlay.getParent();
-                      if (parent != null) parent.removeView(channelMenuOverlay);
-                      channelMenuOverlay = null;
-                      channelMenuItems = null;
-                  }
-              }
-
-              private void runChannelMenuAction(int index) {
-                  if (index >= 0 && index < urls.size()) { playIndex(index); hideChannelMenu(); }
-              }
-
-              private void showChannelPicker() {
-                  if (titles == null || titles.isEmpty()) return;
-                  String[] labels = titles.toArray(new String[0]);
-                  new android.app.AlertDialog.Builder(this)
-                      .setTitle("Channel List")
-                      .setSingleChoiceItems(labels, currentIndex, (dialog, which) -> {
-                          dialog.dismiss();
-                          playIndex(which);
-                      })
-                      .setNegativeButton("إغلاق", (dialog, which) -> dialog.dismiss())
-                      .show();
-              }
-
-              private void seekTimeShift(long deltaMs) {
-                  if (player == null || !player.isCurrentMediaItemSeekable()) {
-                      Toast.makeText(this, "هذا البث لا يدعم Time Shift أو لا يحتوي نافذة DVR", Toast.LENGTH_LONG).show();
-                      return;
-                  }
-                  long target = Math.max(0L, player.getCurrentPosition() + deltaMs);
-                  long duration = player.getDuration();
-                  if (duration != androidx.media3.common.C.TIME_UNSET && duration > 0) target = Math.min(target, duration);
-                  player.seekTo(target);
-                  Toast.makeText(this, deltaMs < 0 ? "رجوع 60 ثانية" : "تقديم 60 ثانية", Toast.LENGTH_SHORT).show();
-              }
-
-              private void cycleAspectRatio() {
-                  if (playerView == null) return;
-                  int mode = playerView.getResizeMode();
-                  int next = mode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                      ? androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                      : mode == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                          ? androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL
-                          : androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT;
-                  playerView.setResizeMode(next);
-                  Toast.makeText(this, next == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT ? "Fit" : next == androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM ? "Zoom" : "Stretch", Toast.LENGTH_SHORT).show();
               }
 
               private void showInfoBarTemporarily() {
@@ -733,24 +435,19 @@ jobs:
                   if (event.getAction() == KeyEvent.ACTION_DOWN) {
                       int k = event.getKeyCode();
                       if (k == KeyEvent.KEYCODE_BACK) {
-                          if (channelMenuOverlay != null) { hideChannelMenu(); return true; }
                           finish();
                           return true;
                       }
-                      if (channelMenuOverlay != null) {
-                          if (k == KeyEvent.KEYCODE_DPAD_UP) { channelMenuSelection = Math.max(0, channelMenuSelection - 1); renderChannelMenuSelection(); return true; }
-                          if (k == KeyEvent.KEYCODE_DPAD_DOWN) { channelMenuSelection = Math.min(Math.max(0, urls.size() - 1), channelMenuSelection + 1); renderChannelMenuSelection(); return true; }
-                          if (k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) { runChannelMenuAction(channelMenuSelection); return true; }
-                          if (k == KeyEvent.KEYCODE_MENU) { hideChannelMenu(); return true; }
-                          if (k == KeyEvent.KEYCODE_CHANNEL_UP) { channelMenuSelection = Math.max(0, channelMenuSelection - 1); renderChannelMenuSelection(); return true; }
-                          if (k == KeyEvent.KEYCODE_CHANNEL_DOWN) { channelMenuSelection = Math.min(Math.max(0, urls.size() - 1), channelMenuSelection + 1); renderChannelMenuSelection(); return true; }
+                      if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_CHANNEL_UP) {
+                          playIndex(currentIndex - 1);
+                          return true;
                       }
-                      if (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_CHANNEL_UP) { playIndex(currentIndex - 1); return true; }
-                      if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN) { playIndex(currentIndex + 1); return true; }
-                      if (k == KeyEvent.KEYCODE_MENU) { showChannelMenu(); return true; }
-                      if (k == KeyEvent.KEYCODE_DPAD_LEFT) { seekTimeShift(-60000L); return true; }
-                      if (k == KeyEvent.KEYCODE_DPAD_RIGHT) { seekTimeShift(60000L); return true; }
-                      if (k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
+                      if (k == KeyEvent.KEYCODE_DPAD_DOWN || k == KeyEvent.KEYCODE_CHANNEL_DOWN) {
+                          playIndex(currentIndex + 1);
+                          return true;
+                      }
+                      if (k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU
+                          || k == KeyEvent.KEYCODE_DPAD_CENTER || k == KeyEvent.KEYCODE_ENTER) {
                           toggleInfoBar();
                           return true;
                       }
@@ -774,10 +471,6 @@ jobs:
                   if (player != null) {
                       player.release();
                       player = null;
-                  }
-                  if (ipAudioPlayer != null) {
-                      ipAudioPlayer.release();
-                      ipAudioPlayer = null;
                   }
                   super.onDestroy();
               }
@@ -861,7 +554,6 @@ jobs:
               static final int REQ_PICK_BG = 101;
               static final int REQ_PICK_POSTER = 102;
               static final int REQ_PICK_M3U = 103;
-              static final int REQ_PICK_AUDIO_M3U = 106;
               static final int REQ_PICK_SPLASH = 104;
               static final int REQ_PICK_CH_TEMPLATE = 105;
               String pendingPosterKey = null;
@@ -1586,60 +1278,6 @@ jobs:
                   }).start();
               }
 
-              void importAudioM3uUri(final Uri uri) {
-                  new Thread(() -> {
-                      List<IptvChannel> parsed = new ArrayList<>();
-                      String error = null;
-                      try (BufferedReader br = new BufferedReader(new InputStreamReader(getContentResolver().openInputStream(uri), "UTF-8"))) {
-                          StringBuilder content = new StringBuilder(); String line;
-                          while ((line = br.readLine()) != null) content.append(line).append('\n');
-                          parsed = parseM3uText(content.toString(), "IP AUDIO");
-                      } catch (Exception e) { error = e.getMessage(); }
-                      final List<IptvChannel> result = parsed;
-                      final String err = error;
-                      runOnUiThread(() -> {
-                          if (result.isEmpty()) {
-                              Toast.makeText(this, "تعذر قراءة قائمة الصوت" + (err == null ? "" : ": " + err), Toast.LENGTH_LONG).show();
-                              return;
-                          }
-                          JSONArray arr = new JSONArray();
-                          for (IptvChannel c : result) {
-                              JSONObject o = new JSONObject();
-                              try { o.put("name", c.name); o.put("url", c.url); arr.put(o); } catch (Exception ignored) {}
-                          }
-                          prefs.edit().putString("iptv_audio_m3u_items", arr.toString()).apply();
-                          Toast.makeText(this, "تم استيراد " + result.size() + " مسار صوتي", Toast.LENGTH_LONG).show();
-                          new AlertDialog.Builder(this)
-                              .setTitle("قائمة IP Audio")
-                              .setMessage("تم حفظ القائمة الصوتية. هل تريد تشغيلها الآن؟")
-                              .setPositiveButton("تشغيل", (d, w) -> launchSavedAudioPlaylist())
-                              .setNegativeButton("لاحقاً", null).show();
-                      });
-                  }).start();
-              }
-
-              void launchSavedAudioPlaylist() {
-                  try {
-                      JSONArray arr = new JSONArray(prefs.getString("iptv_audio_m3u_items", "[]"));
-                      ArrayList<String> titles = new ArrayList<>();
-                      ArrayList<String> urls = new ArrayList<>();
-                      ArrayList<String> sources = new ArrayList<>();
-                      for (int i = 0; i < arr.length(); i++) {
-                          JSONObject o = arr.getJSONObject(i);
-                          titles.add(o.optString("name", "Audio " + (i + 1)));
-                          urls.add(o.optString("url", "")); sources.add("IP AUDIO");
-                      }
-                      if (urls.isEmpty()) { Toast.makeText(this, "أضف ملف M3U صوتي أولاً", Toast.LENGTH_SHORT).show(); return; }
-                      Intent p = new Intent(this, InternalPlayerActivity.class);
-                      p.putStringArrayListExtra(InternalPlayerActivity.EXTRA_TITLES, titles);
-                      p.putStringArrayListExtra(InternalPlayerActivity.EXTRA_URLS, urls);
-                      p.putStringArrayListExtra(InternalPlayerActivity.EXTRA_SOURCES, sources);
-                      p.putExtra(InternalPlayerActivity.EXTRA_INDEX, 0);
-                      p.putExtra(InternalPlayerActivity.EXTRA_AUDIO_MODE, true);
-                      startActivity(p);
-                  } catch (Exception e) { Toast.makeText(this, "تعذر فتح قائمة الصوت", Toast.LENGTH_SHORT).show(); }
-              }
-
               void saveStalkerPortal(final String rawUrl, final String mac, final String label) {
                   final String url = normalizeBaseUrl(rawUrl);
                   if (TextUtils.isEmpty(url) || TextUtils.isEmpty(mac)) {
@@ -1792,18 +1430,6 @@ jobs:
                   urlEt.setHint("رابط M3U / M3U8");
                   urlEt.setText(prefs.getString(PREF_M3U_URL, ""));
                   form.addView(urlEt);
-                  Button audioImportBtn = new Button(this);
-                  audioImportBtn.setText("استيراد ملف M3U صوتي (IP Audio)");
-                  audioImportBtn.setOnClickListener(v -> {
-                      Intent i = new Intent(Intent.ACTION_GET_CONTENT); i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
-                      try { startActivityForResult(Intent.createChooser(i, "اختر ملف M3U صوتي"), REQ_PICK_AUDIO_M3U); }
-                      catch (Exception e) { Toast.makeText(this, tr("cant_open"), Toast.LENGTH_SHORT).show(); }
-                  });
-                  form.addView(audioImportBtn);
-                  Button audioPlayBtn = new Button(this);
-                  audioPlayBtn.setText("تشغيل قائمة الصوت المحفوظة");
-                  audioPlayBtn.setOnClickListener(v -> launchSavedAudioPlaylist());
-                  form.addView(audioPlayBtn);
 
                   new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                       .setTitle("ملف / رابط M3U")
@@ -1812,10 +1438,11 @@ jobs:
                           importM3uUrlAndSave(urlEt.getText().toString(), nameEt.getText().toString());
                           if (statusTv != null) statusTv.postDelayed(() -> statusTv.setText("القنوات المحفوظة حالياً: " + loadIptvChannels().size()), 1200L);
                       })
-                      .setNeutralButton("اختيار ملف M3U", (d, w) -> {
+                      .setNeutralButton("اختيار ملف من الجهاز", (d, w) -> {
                           Intent i = new Intent(Intent.ACTION_GET_CONTENT);
-                          i.setType("*/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
-                          try { startActivityForResult(Intent.createChooser(i, "اختر ملف قنوات M3U"), REQ_PICK_M3U); }
+                          i.setType("*/*");
+                          i.addCategory(Intent.CATEGORY_OPENABLE);
+                          try { startActivityForResult(Intent.createChooser(i, "اختر ملف M3U"), REQ_PICK_M3U); }
                           catch (Exception e) { Toast.makeText(this, tr("cant_open"), Toast.LENGTH_SHORT).show(); }
                       })
                       .setNegativeButton(tr("close"), null)
@@ -2145,6 +1772,7 @@ jobs:
                   vlcPlayer = null;
                   vlcAttached = null;
                   vlcUsed = false;
+                  picDelay = 0;
               }
 
               void openInternalFullscreen(final List<IptvChannel> source, int startIdx) {
@@ -2415,7 +2043,7 @@ jobs:
                       bar.addView(low, lowLp);
                   }
                   final int ibs = prefs.getInt("ib_style", 0);
-                  if (ibs == 9 || ibs == 10) {
+                  if (ibs >= 9 && ibs <= 11) {
                       for (View v : new View[] { nameTv, numTv, epgTv, epgBar, timeTv, logoIv, sqBox, srcTv, infoTv, chips })
                           if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
                       bar.removeAllViews();
@@ -2460,7 +2088,7 @@ jobs:
                       mid.addView(epgTv);
                       LinearLayout all = box(false, false);
                       all.setGravity(Gravity.CENTER_VERTICAL);
-                      if (ibs == 9) {
+                      if (ibs == 9 || ibs == 11) {
                           logoIv.setBackground(navy(12, 0xFF1E3A5F));
                           all.addView(logoIv, new LinearLayout.LayoutParams(dp(120), dp(120)));
                           all.addView(mid, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -2475,6 +2103,16 @@ jobs:
                           all.addView(logoIv, gl);
                       }
                       bar.addView(all);
+                      if (ibs == 11) {
+                          bar.setLayoutParams(new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+                          bar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xF21C2414, 0xFC050805 }));
+                          nameTv.setTextColor(Color.WHITE);
+                          numTv.setBackground(null);
+                          numTv.setTextColor(Color.WHITE);
+                          sq[0].setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFF87171));
+                          sq[1].setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF34D399));
+                          epgBar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF22D3EE));
+                      }
                       bar.addView(text("HD    •    🔊 Audio    •    CC Subtitle    •    ⓘ Info   (MENU)", 11, 0xFF94A3B8, false));
                   }
                   final LinearLayout vod = box(false, false);
@@ -2559,6 +2197,7 @@ jobs:
                           String sp = (rx < 0 || lastRx[0] < 0) ? "--" : ((rx - lastRx[0]) * 1000L / dt / 1024L) + " KB/s";
                           lastRx[0] = rx; lastT[0] = t;
                           infoTv.setText("⬇ " + sp + techInfo());
+                          if (ipPlayer != null && vlcPlayer != null) vlcPlayer.setVolume(0);
                           boolean playing = vlcPlayer != null && vlcPlayer.isPlaying();
                           long kb = sp.startsWith("--") ? 0 : Long.parseLong(sp.split(" ")[0]);
                           Media.VideoTrack track = playing ? vlcPlayer.getCurrentVideoTrack() : null;
@@ -2733,23 +2372,23 @@ jobs:
                                       openGlassMenu("السجل", hl, ha);
                                   }
                               } else {
-                                  openGlassMenu("القائمة",
-                                      new String[] { "إدارة القناة", "القناة السابقة", "نسبة الشاشة", "مسار الصوت", "الترجمة", "مؤقت النوم" },
-                                      new Runnable[] {
-                                          () -> openChannelMenu(list.get(cur[0]), menuChanged, menuDeleted),
-                                          previous,
-                                          () -> {
-                                              String[] r = { null, "16:9", "4:3", "21:9" };
-                                              int n = 0;
-                                              for (int i = 0; i < r.length; i++) if (TextUtils.equals(r[i], aspect[0])) n = (i + 1) % r.length;
-                                              aspect[0] = r[n];
-                                              if (vlcPlayer != null) vlcPlayer.setAspectRatio(r[n]);
-                                              Toast.makeText(this, r[n] == null ? "تلقائي" : r[n], Toast.LENGTH_SHORT).show();
-                                          },
-                                          () -> pickTrack("مسار الصوت", true),
-                                          () -> pickTrack("الترجمة", false),
-                                          sleepMenu
-                                      });
+                                  openTileMenu(new String[] { "📺", "🖼", "🔊", "🎧", "⏱", "⚙" },
+                                      new String[] { "القنوات", "الصورة", "الصوت", "IP Audio", "Time Shift", "الإعدادات" },
+                                      new String[][] {
+                                          { "تعديل / إعادة تسمية / نقل / مفضلة / حذف", "قائمة القنوات", "القناة السابقة" },
+                                          { "نسبة الشاشة: تلقائي", "نسبة الشاشة: 16:9", "نسبة الشاشة: 4:3" },
+                                          { "مسار الصوت", "الترجمة" },
+                                          { "اختيار صوت", "إضافة رابط M3U للصوتيات", "إضافة ملف M3U من الجهاز", "إيقاف IP Audio" },
+                                          { "تأخير الصورة +1 ث", "تأخير الصورة +10 ث", "تأخير الصوت +1 ث", "تأخير الصوت +10 ث", "إلغاء التأخير (العودة للمباشر)" },
+                                          { "المظهر", "مؤقت النوم" } },
+                                      new Runnable[][] {
+                                          { () -> openChannelMenu(list.get(cur[0]), menuChanged, menuDeleted), showSide, previous },
+                                          { () -> { aspect[0] = null; play.run(); }, () -> aspect[0] = "16:9", () -> aspect[0] = "4:3" },
+                                          { () -> pickTrack("مسار الصوت", true), () -> pickTrack("الترجمة", false) },
+                                          { this::chooseIpAudio, this::addIpAudioUrl, this::pickIpAudioFile, this::stopIpAudio },
+                                          { () -> shift(true, 1), () -> shift(true, 10), () -> shift(false, 1), () -> shift(false, 10),
+                                            () -> { stopIpAudio(); play.run(); } },
+                                          { this::openLook, sleepMenu } });
                               }
                           }
                           return true;
@@ -2802,7 +2441,7 @@ jobs:
                       }
                       return false;
                   });
-                  fd.setOnDismissListener(d -> { vlcOnFail = null; h.removeCallbacksAndMessages(null); vlcStopAndDetach(); });
+                  fd.setOnDismissListener(d -> { vlcOnFail = null; h.removeCallbacksAndMessages(null); stopIpAudio(); vlcStopAndDetach(); });
                   fd.show();
                   play.run();
                   h.post(tick);
@@ -3228,7 +2867,7 @@ jobs:
                   final boolean right = style == 1;
                   final int side = right ? Gravity.RIGHT : Gravity.LEFT;
                   final int pal = PAL[prefs.getInt("sl_color", 0)];
-                  int w = (int) (getResources().getDisplayMetrics().widthPixels * (style == 9 ? 0.40f : style == 8 ? 0.30f : style == 7 ? 0.44f : style >= 5 ? 0.38f : style == 3 ? 0.42f : style == 4 ? 0.23f : 0.30f));
+                  int w = (int) (getResources().getDisplayMetrics().widthPixels * (style == 10 ? 0.43f : style == 9 ? 0.40f : style == 8 ? 0.30f : style == 7 ? 0.44f : style >= 5 ? 0.38f : style == 3 ? 0.42f : style == 4 ? 0.23f : 0.30f));
                   final List<View> follow = new ArrayList<>();
                   final ProgressBar[] sqBars = new ProgressBar[2];
                   final TextView[] sqNums = new TextView[2];
@@ -3252,6 +2891,7 @@ jobs:
                           float hue = (SystemClock.uptimeMillis() % 3600L) / 10f;
                           if (style == 7) { sel.setColors(new int[] { 0xF02FA8F5, 0xF00D5BB5 }); sel.setStroke(dp(2), 0xFF81D4FA); }
                           else if (style == 8) { sel.setColors(new int[] { 0xF0112B55, 0xF0163B73 }); sel.setStroke(dp(2), 0xFF3B9DFF); }
+                          else if (style == 10) { sel.setColors(new int[] { 0xF07F1D1D, 0xF01E5BB0 }); sel.setStroke(0, 0); }
                           else if (style == 9) { sel.setColors(new int[] { 0xF012A89D, 0xF06B1F7A }); sel.setStroke(0, 0); }
                           else sel.setStroke(dp(3), Color.HSVToColor(new float[] { hue, 0.95f, 1f }));
                           lv.invalidate();
@@ -3261,7 +2901,7 @@ jobs:
                   };
                   md.setOnDismissListener(d -> {
                       rgb.removeCallbacksAndMessages(null);
-                      if ((style == 7 || style == 8) && fsVideo != null) fsVideo.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+                      if ((style == 7 || style == 8 || style == 10) && fsVideo != null) fsVideo.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
                   });
                   rgb.post(rgbSel);
                   final BaseAdapter ad = new BaseAdapter() {
@@ -3285,7 +2925,7 @@ jobs:
                           row.addView(logo, ll);
                           loadLogo(logo, c.logo);
                           LinearLayout col = box(true, false);
-                          TextView n = text(c.name, prefs.getInt("sl_style", 0) == 3 ? 17 : 14, accent(), false);
+                          TextView n = text(c.name, prefs.getInt("sl_style", 0) == 3 ? 17 : 14, prefs.getInt("sl_style", 0) == 10 ? 0xFF4ADE80 : accent(), false);
                           n.setSingleLine();
                           TextView g = text(c.group, 11, 0xFF29A9F2, false);
                           g.setSingleLine();
@@ -3293,18 +2933,7 @@ jobs:
                           col.addView(g);
                           row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
                           if (isFav(c)) row.addView(text("★", 14, 0xFFFFC107, true));
-                          // Classic list: show live stream level/quality indicators with numeric values.
-                          // These are playback/network estimates, not DVB tuner measurements.
-                          if (style <= 4) {
-                              LinearLayout signal = box(true, false);
-                              signal.setGravity(Gravity.CENTER_VERTICAL);
-                              signal.setPadding(dp(5), 0, dp(3), 0);
-                              TextView signalText = text("S " + lastLevel[0] + "%  Q " + lastLevel[1] + "%", 10, 0xFFCBD5E1, true);
-                              signalText.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-                              signal.addView(signalText);
-                              row.addView(signal, new LinearLayout.LayoutParams(dp(94), -2));
-                          }
-                          if (style == 5 || style == 6) {
+                          if (style == 5 || style == 6 || style == 10) {
                               String up = c.name.toUpperCase(Locale.ROOT);
                               if (up.contains("H265") || up.contains("HEVC")) row.addView(chip("H265", 0xFFD1D5DB));
                               if (up.contains("4K")) row.addView(chip("4K", 0xFFD1D5DB));
@@ -3316,7 +2945,7 @@ jobs:
                   lv.setAdapter(ad);
                   FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(w, -1, side);
                   if (style == 2) llp.setMargins(dp(14), dp(14), dp(14), dp(14));
-                  if (style == 5 || style == 6) {
+                  if (style == 5 || style == 6 || style == 10) {
                       final int solid = listColor(style == 5 ? 0x000000 : 0x0B1622) | 0x40000000;
                       lbg.setColor(solid);
                       llp.setMargins(0, dp(46), 0, dp(140));
@@ -3380,7 +3009,7 @@ jobs:
                   if (right) ip.rightMargin = w; else ip.leftMargin = w + (style == 2 ? dp(28) : 0);
                   root.addView(info, ip);
                   if (style >= 5) info.setVisibility(View.GONE);
-                  if (style == 7 && fsBar != null) fsBar.setVisibility(View.GONE);
+                  if ((style == 7 || style == 10) && fsBar != null) fsBar.setVisibility(View.GONE);
 
                   final IndexPick show = p -> {
                       if (p < 0 || p >= shown.size()) return;
@@ -3494,7 +3123,7 @@ jobs:
                       FrameLayout.LayoutParams la = (FrameLayout.LayoutParams) lv.getLayoutParams();
                       la.setMargins(x, (int) (H * 0.23f), 0, (int) (H * 0.23f));
                       lv.setLayoutParams(la);
-                      TextView title = text(style == 8 ? "Modern Style  •  Channel List" : "Channel List", 20, Color.WHITE, true);
+                      TextView title = text(style == 8 ? "قائمة القنوات  (Channel List)" : "Channel list   •   FREEBOX Z12 PLUS MODE", 20, Color.WHITE, true);
                       title.setGravity(Gravity.CENTER);
                       title.setBackground(blue(0));
                       root.addView(title, new FrameLayout.LayoutParams(-1, (int) (H * 0.13f), Gravity.TOP));
@@ -3590,6 +3219,17 @@ jobs:
                       FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams((int) (W * 0.45f), -2, Gravity.BOTTOM | Gravity.RIGHT);
                       cp.setMargins(0, 0, dp(24), dp(20));
                       root.addView(card, cp);
+                  }
+                  if (style == 10) {
+                      lbg.setColor(0xF20B0F0C);
+                      if (sqBars[0] != null) {
+                          sqBars[0].setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFF87171));
+                          sqBars[1].setProgressTintList(android.content.res.ColorStateList.valueOf(0xFF34D399));
+                      }
+                      if (fsVideo != null) {
+                          FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams((int) (getResources().getDisplayMetrics().widthPixels * 0.57f), -1, Gravity.RIGHT);
+                          fsVideo.setLayoutParams(vp);
+                      }
                   }
                   md.setContentView(root);
                   md.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -3931,8 +3571,8 @@ jobs:
               }
 
               // ===== المظهر =====
-              static final String[] IB_STYLES = { "كلاسيكي سفلي", "بطاقة عائمة", "علوي", "مصغر", "بطاقة جانبية", "احترافي ذهبي", "احترافي أخضر", "ذهبي رسيفر", "FREEBOX Z12 PLUS MODE", "Modren style", "Royal Gold" };
-              static final String[] SL_STYLES = { "يسار كلاسيكي", "يمين", "بطاقة عائمة", "عريضة", "مصغرة", "لوحة ذهبية", "لوحة خضراء", "FREEBOX Z12 PLUS MODE", "Modren style", "Be out Q style" };
+              static final String[] IB_STYLES = { "كلاسيكي سفلي", "بطاقة عائمة", "علوي", "مصغر", "بطاقة جانبية", "احترافي ذهبي", "احترافي أخضر", "ذهبي رسيفر", "FREEBOX Z12 PLUS MODE", "Modren style", "Royal Gold", "TIGER ONE BILLION MODE" };
+              static final String[] SL_STYLES = { "يسار كلاسيكي", "يمين", "بطاقة عائمة", "عريضة", "مصغرة", "لوحة ذهبية", "لوحة خضراء", "FREEBOX Z12 PLUS MODE", "Modren style", "Be out Q style", "TIGER ONE BILLION MODE" };
               static final String[] PAL_NAMES = { "رمادي داكن", "أسود", "أزرق", "أخضر", "بنفسجي", "أحمر" };
               static final int[] PAL = { 0x14181D, 0x000000, 0x0B2A5B, 0x0B3D2E, 0x2E1065, 0x4C0519 };
               static final String[] ACC_NAMES = { "أصفر", "أخضر", "سماوي", "أبيض", "برتقالي", "وردي" };
@@ -4034,6 +3674,145 @@ jobs:
                           runOnUiThread(() -> { c.plot = full; if (c.url.equals(tv.getTag())) tv.setText(full); });
                       } catch (Exception ignored) {}
                   }).start();
+              }
+
+              // ===== IP Audio + تايم شيفت =====
+              static final int REQ_PICK_AUDIO = 107;
+              MediaPlayer ipPlayer = null;
+              int picDelay = 0, sndDelay = 0;
+              File ipAudioFile() { return new File(getFilesDir(), "ipaudio.m3u"); }
+
+              void stopIpAudio() {
+                  dropPlayer(ipPlayer);
+                  ipPlayer = null;
+                  sndDelay = 0;
+                  if (vlcPlayer != null) vlcPlayer.setVolume(100);
+              }
+
+              void playIpAudio(String url) {
+                  stopIpAudio();
+                  ipPlayer = new MediaPlayer(getVlc());
+                  Media m = new Media(getVlc(), Uri.parse(url));
+                  m.addOption(":no-video");
+                  ipPlayer.setMedia(m);
+                  m.release();
+                  ipPlayer.play();
+                  if (vlcPlayer != null) vlcPlayer.setVolume(0);
+              }
+
+              void chooseIpAudio() {
+                  new Thread(() -> {
+                      List<IptvChannel> found = new ArrayList<>();
+                      try {
+                          String url = prefs.getString("ipaudio_url", "");
+                          if (!url.isEmpty()) found = parseM3uText(httpGetText(url), "IPAUDIO");
+                          else if (ipAudioFile().exists()) {
+                              StringBuilder sb = new StringBuilder();
+                              try (BufferedReader br = new BufferedReader(new FileReader(ipAudioFile()))) {
+                                  String line;
+                                  while ((line = br.readLine()) != null) sb.append(line).append('\n');
+                              }
+                              found = parseM3uText(sb.toString(), "IPAUDIO");
+                          }
+                      } catch (Exception ignored) {}
+                      final List<IptvChannel> l = found;
+                      runOnUiThread(() -> {
+                          if (l.isEmpty()) { Toast.makeText(this, "أضف ملف M3U للصوتيات أولاً", Toast.LENGTH_LONG).show(); return; }
+                          String[] names = new String[l.size()];
+                          for (int i = 0; i < names.length; i++) names[i] = l.get(i).name;
+                          new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle("IP Audio").setItems(names, (d, w) -> playIpAudio(l.get(w).url)).show();
+                      });
+                  }).start();
+              }
+
+              void addIpAudioUrl() {
+                  final EditText et = new EditText(this);
+                  et.setText(prefs.getString("ipaudio_url", ""));
+                  new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert).setTitle("رابط M3U للصوتيات").setView(et)
+                      .setPositiveButton(tr("save"), (d, w) -> {
+                          prefs.edit().putString("ipaudio_url", normalizeBaseUrl(et.getText().toString())).apply();
+                          chooseIpAudio();
+                      }).show();
+              }
+
+              void pickIpAudioFile() {
+                  Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                  i.setType("*/*");
+                  try { startActivityForResult(i, REQ_PICK_AUDIO); }
+                  catch (Exception e) { Toast.makeText(this, tr("cant_open"), Toast.LENGTH_SHORT).show(); }
+              }
+
+              // التأخير: إيقاف مؤقت للصورة أو للصوت ثم استئنافه
+              void shift(final boolean picture, int sec) {
+                  final MediaPlayer mp = picture ? vlcPlayer : ipPlayer;
+                  if (mp == null) { Toast.makeText(this, "اختر IP Audio أولاً", Toast.LENGTH_SHORT).show(); return; }
+                  int have = picture ? picDelay : sndDelay;
+                  int add = Math.min(sec, 60 - have);
+                  if (add <= 0) { Toast.makeText(this, "الحد الأقصى 60 ثانية", Toast.LENGTH_SHORT).show(); return; }
+                  if (picture) picDelay += add; else sndDelay += add;
+                  mp.pause();
+                  new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                      if (mp == (picture ? vlcPlayer : ipPlayer)) mp.play();
+                  }, add * 1000L);
+                  Toast.makeText(this, (picture ? "تأخير الصورة: " : "تأخير الصوت: ") + (have + add) + " ث", Toast.LENGTH_SHORT).show();
+              }
+
+              // قائمة MENU: أيقونات أعلى وخيارات أسفلها
+              void openTileMenu(String[] icons, final String[] tabs, final String[][] items, final Runnable[][] acts) {
+                  final Dialog md = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
+                  LinearLayout root = box(true, false);
+                  root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  root.setBackgroundColor(0xF2041230);
+                  final TextView title = text("Setting", 24, Color.WHITE, true);
+                  title.setGravity(Gravity.CENTER);
+                  title.setBackground(blue(0));
+                  title.setPadding(0, dp(10), 0, dp(10));
+                  root.addView(title);
+                  LinearLayout tiles = box(false, false);
+                  tiles.setGravity(Gravity.CENTER);
+                  tiles.setPadding(0, dp(12), 0, dp(10));
+                  ScrollView sv = new ScrollView(this);
+                  final LinearLayout list = box(true, false);
+                  sv.addView(list);
+                  View first = null;
+                  for (int i = 0; i < icons.length; i++) {
+                      final int tab = i;
+                      final TextView t = text(icons[i], 34, Color.WHITE, false);
+                      t.setGravity(Gravity.CENTER);
+                      t.setFocusable(true);
+                      t.setClickable(true);
+                      t.setBackground(blue(16));
+                      t.setOnFocusChangeListener((v, f) -> {
+                          GradientDrawable y = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xFFFFE066, 0xFFF59E0B });
+                          y.setCornerRadius(dp(16));
+                          v.setBackground(f ? y : blue(16));
+                          if (!f) return;
+                          title.setText(tabs[tab]);
+                          list.removeAllViews();
+                          for (int k = 0; k < items[tab].length; k++) {
+                              final Runnable act = acts[tab][k];
+                              final TextView row = text(items[tab][k], 17, Color.WHITE, false);
+                              row.setFocusable(true);
+                              row.setClickable(true);
+                              row.setPadding(dp(18), dp(7), dp(18), dp(7));
+                              row.setOnFocusChangeListener((x, on) -> x.setBackground(on ? blue(20) : null));
+                              row.setOnClickListener(x -> { md.dismiss(); act.run(); });
+                              list.addView(row);
+                          }
+                      });
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(84), dp(76));
+                      lp.setMargins(dp(5), 0, dp(5), 0);
+                      tiles.addView(t, lp);
+                      if (i == 0) first = t;
+                  }
+                  root.addView(tiles);
+                  LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, 0, 1f);
+                  slp.setMargins(dp(100), 0, dp(100), dp(14));
+                  root.addView(sv, slp);
+                  md.setContentView(root);
+                  md.show();
+                  first.requestFocus();
               }
 
               void openSavedChannelsDialog(final String filterSource) {
@@ -4972,12 +4751,12 @@ jobs:
                           if (glassSettingsDialog != null) glassSettingsDialog.dismiss();
                           openLauncherSettings();
                       }
+                  } else if (requestCode == REQ_PICK_AUDIO) {
+                      if (copyUriToFile(uri, ipAudioFile())) { prefs.edit().remove("ipaudio_url").apply(); chooseIpAudio(); }
                   } else if (requestCode == REQ_PICK_SET_BG) {
                       if (copyUriToFile(uri, settingsBgFile())) openLauncherSettings();
                   } else if (requestCode == REQ_PICK_M3U) {
                       importM3uUriAndSave(uri);
-                  } else if (requestCode == REQ_PICK_AUDIO_M3U) {
-                      importAudioM3uUri(uri);
                   }
               }
 
