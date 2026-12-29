@@ -457,67 +457,49 @@ jobs:
                   panel.setOrientation(LinearLayout.VERTICAL);
                   panel.setPadding(menuDp(30), menuDp(20), menuDp(30), menuDp(24));
                   GradientDrawable panelBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                      new int[] { 0xF20A1730, 0xF9000715 });
-                  panelBg.setCornerRadius(menuDp(22));
-                  panelBg.setStroke(menuDp(2), 0xFF176FC8);
+                      new int[] { 0xB94B5668, 0xC92B3548 });
+                  panelBg.setCornerRadius(menuDp(24));
+                  panelBg.setStroke(menuDp(2), 0xFF9BAFC8);
                   panel.setBackground(panelBg);
                   FrameLayout.LayoutParams panelLp = new FrameLayout.LayoutParams(
-                      (int)(getResources().getDisplayMetrics().widthPixels * 0.78f), -2, Gravity.CENTER);
+                      (int)(getResources().getDisplayMetrics().widthPixels * 0.48f), -2, Gravity.CENTER);
                   channelMenuOverlay.addView(panel, panelLp);
 
-                  TextView title = menuText("Setting", 25, Color.WHITE, true);
-                  title.setGravity(Gravity.CENTER);
-                  GradientDrawable header = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                      new int[] { 0xFF0875D1, 0xFF20B8F2, 0xFF0755B5 });
-                  header.setCornerRadius(menuDp(28));
-                  title.setBackground(header);
-                  title.setPadding(menuDp(18), menuDp(9), menuDp(18), menuDp(9));
-                  LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, menuDp(54));
-                  titleLp.bottomMargin = menuDp(18);
+                  TextView title = menuText("القائمة", 23, Color.WHITE, true);
+                  title.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                  title.setPadding(menuDp(18), 0, menuDp(18), 0);
+                  LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(-1, menuDp(42));
+                  titleLp.bottomMargin = menuDp(12);
                   panel.addView(title, titleLp);
-
-                  LinearLayout icons = new LinearLayout(this);
-                  icons.setOrientation(LinearLayout.HORIZONTAL);
-                  icons.setGravity(Gravity.CENTER);
-                  String[] glyphs = { "▤", "★", "◀", "♫", "CC", "▣", "ⓘ" };
-                  int[] iconColors = { 0xFF078DDC, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8, 0xFF0875C8 };
-                  for (int i = 0; i < glyphs.length; i++) {
-                      TextView tile = menuText(glyphs[i], 25, Color.WHITE, true);
-                      tile.setGravity(Gravity.CENTER);
-                      tile.setBackground(menuShape(iconColors[i], 0xFF42C7FF, 14));
-                      LinearLayout.LayoutParams tileLp = new LinearLayout.LayoutParams(0, menuDp(62), 1f);
-                      tileLp.setMargins(menuDp(4), 0, menuDp(4), menuDp(16));
-                      icons.addView(tile, tileLp);
-                  }
-                  panel.addView(icons);
 
                   channelMenuItems = new LinearLayout(this);
                   channelMenuItems.setOrientation(LinearLayout.VERTICAL);
                   String[] options = {
-                      "Channel List     •     قائمة القنوات",
-                      "Favorites       •     القنوات المفضلة",
-                      "Previous Channel •     القناة السابقة",
-                      "Audio Track      •     مسار الصوت",
-                      "Subtitle         •     الترجمة",
-                      "Aspect Ratio     •     نسبة الشاشة",
-                      "Sleep Timer      •     مؤقت النوم",
-                      "Stream Info      •     معلومات البث",
-                      "Exit Player      •     خروج من المشغل"
+                      "إدارة القناة",
+                      "القناة السابقة",
+                      "نسبة الشاشة",
+                      "مسار الصوت",
+                      "الترجمة",
+                      "مؤقت النوم",
+                      "إغلاق / BACK"
                   };
                   for (int i = 0; i < options.length; i++) {
                       final int index = i;
-                      TextView row = menuText(options[i], 17, 0xFFEAF5FF, false);
-                      row.setPadding(menuDp(16), menuDp(7), menuDp(16), menuDp(7));
-                      row.setMinHeight(menuDp(37));
+                      TextView row = menuText(options[i], 18, 0xFFF0F4FA, true);
+                      row.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                      row.setPadding(menuDp(18), 0, menuDp(18), 0);
+                      row.setMinHeight(menuDp(47));
+                      LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, menuDp(47));
+                      rowLp.bottomMargin = menuDp(7);
                       row.setOnClickListener(v -> { channelMenuSelection = index; runChannelMenuAction(index); });
-                      channelMenuItems.addView(row);
+                      channelMenuItems.addView(row, rowLp);
                   }
                   panel.addView(channelMenuItems, new LinearLayout.LayoutParams(-1, -2));
 
-                  TextView footer = menuText("▲ / ▼ اختيار     OK تأكيد     MENU / BACK إغلاق", 12, 0xFF9CCBEE, false);
+                  TextView footer = menuText("▲ / ▼ اختيار       OK تأكيد", 12, 0xFFB8C8DA, false);
                   footer.setGravity(Gravity.CENTER);
-                  LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(-1, menuDp(38));
-                  footerLp.topMargin = menuDp(10);
+                  LinearLayout.LayoutParams footerLp = new LinearLayout.LayoutParams(-1, menuDp(28));
+                  footerLp.topMargin = menuDp(2);
                   panel.addView(footer, footerLp);
 
                   channelMenuOverlay.setOnClickListener(v -> hideChannelMenu());
@@ -534,8 +516,8 @@ jobs:
                       row.setTextColor(selected ? Color.WHITE : 0xFFEAF5FF);
                       row.setTypeface(null, selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
                       row.setBackground(selected
-                          ? new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xFF0879D8, 0xFF00A9F0, 0xFF0879D8 })
-                          : menuShape(0x00000000, 0, 8));
+                          ? menuShape(0x665E7898, 0xFFD4E0F0, 12)
+                          : menuShape(0x223D526D, 0xFF8196B2, 12));
                   }
               }
 
@@ -552,14 +534,12 @@ jobs:
                   hideChannelMenu();
                   switch (index) {
                       case 0: showChannelPicker(); break;
-                      case 1: Toast.makeText(this, "المفضلة تدار من قائمة القنوات الرئيسية", Toast.LENGTH_LONG).show(); break;
-                      case 2: if (urls.size() > 1) playIndex(currentIndex - 1); break;
+                      case 1: if (urls.size() > 1) playIndex((currentIndex - 1 + urls.size()) % urls.size()); break;
+                      case 2: cycleAspectRatio(); break;
                       case 3: Toast.makeText(this, "مسارات الصوت تعتمد على البث الحالي", Toast.LENGTH_SHORT).show(); break;
                       case 4: Toast.makeText(this, "الترجمة تعتمد على توفرها في البث", Toast.LENGTH_SHORT).show(); break;
-                      case 5: cycleAspectRatio(); break;
-                      case 6: Toast.makeText(this, "مؤقت النوم غير مفعل في هذا المشغل", Toast.LENGTH_SHORT).show(); break;
-                      case 7: showInfoBarTemporarily(); break;
-                      case 8: finish(); break;
+                      case 5: Toast.makeText(this, "مؤقت النوم يحتاج ربط خدمة المؤقت", Toast.LENGTH_SHORT).show(); break;
+                      case 6: finish(); break;
                   }
               }
 
