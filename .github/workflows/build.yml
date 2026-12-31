@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 104; versionName '50.54-PANTHER' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 105; versionName '50.55-CARD-MENU' }
 
               // Produce a smaller APK for each CPU architecture instead of bundling
               // every native VLC binary into one very large APK.
@@ -3416,38 +3416,30 @@ jobs:
 
               // الإعدادات: عمود يسار رمادي، والخلفية على اليمين
               void styleSettings(FrameLayout backdrop, LinearLayout panel, View[] rows) {
-                  int W = getResources().getDisplayMetrics().widthPixels;
                   Drawable bg = loadFileDrawable(settingsBgFile());
-                  backdrop.setBackground(bg != null ? bg : solidShape(0xFF2A2A2A, 0xFF242424, 0, false));
-                  FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (W * 0.43f), -1, Gravity.LEFT);
-                  panel.setLayoutParams(lp);
-                  panel.setBackgroundColor(0xF23D3D3D);
-                  panel.setPadding(dp(34), dp(34), dp(20), dp(12));
-                  final TextView detail = text("", 24, Color.WHITE, true);
-                  detail.setShadowLayer(8f, 0f, 2f, Color.BLACK);
-                  FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams((int) (W * 0.50f), -2, Gravity.RIGHT | Gravity.TOP);
-                  dlp.setMargins(0, dp(80), (int) (W * 0.03f), 0);
-                  backdrop.addView(detail, dlp);
+                  if (bg != null) backdrop.setBackground(bg);
+                  backdrop.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  panel.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  panel.setLayoutParams(new FrameLayout.LayoutParams(dp(640), dp(400), Gravity.CENTER));
+                  panel.setBackground(cardBg());
+                  panel.setPadding(dp(250), dp(10), dp(20), dp(10));
+                  panel.getChildAt(0).setVisibility(View.GONE);
+                  panel.getChildAt(1).setVisibility(View.GONE);
+                  FrameLayout.LayoutParams side = new FrameLayout.LayoutParams(dp(240), dp(400), Gravity.CENTER);
+                  side.rightMargin = dp(400);
+                  backdrop.addView(cardSide("⚙", "الإعدادات"), side);
                   LinearLayout list = (LinearLayout) rows[0].getParent();
                   View bgRow = appleGlassRow("خلفية قائمة الإعدادات", bg != null ? "مخصصة" : "افتراضية", () ->
                       openGlassMenu("خلفية الإعدادات", new String[] { "اختيار صورة من الجهاز", "الخلفية الافتراضية" }, new Runnable[] {
                           () -> pickImageFromDevice(REQ_PICK_SET_BG),
                           () -> { settingsBgFile().delete(); openLauncherSettings(); } }));
                   list.addView(bgRow, 1);
-                  for (int i = 0; i < list.getChildCount(); i++) {
-                      final View r = list.getChildAt(i);
+                  List<View> all = new ArrayList<>();
+                  for (int i = 0; i < list.getChildCount(); i++) all.add(list.getChildAt(i));
+                  all.add(panel.getChildAt(panel.getChildCount() - 1));
+                  for (View r : all) {
                       r.setBackground(null);
-                      r.setOnFocusChangeListener((v, f) -> {
-                          GradientDrawable g = new GradientDrawable();
-                          g.setCornerRadius(dp(10));
-                          g.setColor(f ? 0xFFB5B84E : 0);
-                          v.setBackground(g);
-                          LinearLayout row = (LinearLayout) v;
-                          for (int k = 0; k < row.getChildCount(); k++)
-                              ((TextView) row.getChildAt(k)).setTextColor(f ? 0xFF111111 : Color.WHITE);
-                          if (f) detail.setText(((TextView) row.getChildAt(0)).getText()
-                              + (row.getChildCount() > 1 ? "\n\n◉  " + ((TextView) row.getChildAt(1)).getText() : ""));
-                      });
+                      r.setOnFocusChangeListener((v, f) -> v.setBackground(goldSel(f)));
                   }
               }
 
@@ -3865,62 +3857,75 @@ jobs:
                   return g;
               }
 
-              void openTileMenu(String[] icons, final String[] tabs, final String[][] items, final Runnable[][] acts) {
+              Drawable cardBg() {
+                  return new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF5000000, 0xF06B6B6B });
+              }
+
+              Drawable goldSel(boolean on) {
+                  if (!on) return null;
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xFF000000, 0xFFC8A01E });
+                  g.setCornerRadius(dp(8));
+                  return g;
+              }
+
+              LinearLayout cardSide(String icon, String title) {
+                  LinearLayout left = box(true, false);
+                  left.setGravity(Gravity.CENTER);
+                  TextView pic = text(icon, 54, Color.WHITE, false);
+                  pic.setGravity(Gravity.CENTER);
+                  GradientDrawable c = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] { 0xFF2DD4E0, 0xFFC000E0 });
+                  c.setShape(GradientDrawable.OVAL);
+                  pic.setBackground(c);
+                  left.addView(pic, new LinearLayout.LayoutParams(dp(120), dp(120)));
+                  TextView name = text(title, 22, 0xFFE8D667, true);
+                  name.setGravity(Gravity.CENTER);
+                  name.setPadding(0, dp(14), 0, 0);
+                  left.addView(name);
+                  return left;
+              }
+
+              void openCard(String icon, String title, String[] labels, final Runnable[] acts) {
                   final Dialog md = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
-                  LinearLayout root = box(true, false);
-                  root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                  root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { 0xF2000000, 0xEE1A1A1A }));
-                  TextView top = text(new SimpleDateFormat("EEEE dd MMM   hh:mm a", new Locale("ar")).format(new Date()) + "      " + netName(), 16, 0xFFFCD34D, false);
-                  top.setGravity(Gravity.CENTER);
-                  top.setPadding(0, dp(14), 0, dp(8));
-                  root.addView(top);
-                  LinearLayout tiles = box(false, false);
-                  tiles.setGravity(Gravity.CENTER);
+                  FrameLayout back = new FrameLayout(this);
+                  back.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                  LinearLayout card = box(false, false);
+                  card.setBackground(cardBg());
+                  card.addView(cardSide(icon, title), new LinearLayout.LayoutParams(0, -1, 1f));
                   ScrollView sv = new ScrollView(this);
-                  final LinearLayout list = box(true, false);
+                  sv.setFillViewport(true);
+                  LinearLayout list = box(true, false);
+                  list.setGravity(Gravity.CENTER_VERTICAL);
+                  list.setPadding(dp(20), dp(10), dp(20), dp(10));
                   sv.addView(list);
-                  final TextView title = text("", 26, 0xFFFCD34D, false);
-                  title.setGravity(Gravity.CENTER);
                   View first = null;
-                  for (int i = 0; i < icons.length; i++) {
-                      final int tab = i;
-                      final TextView t = text(icons[i], 32, 0xFFFCD34D, false);
-                      t.setGravity(Gravity.CENTER);
-                      t.setFocusable(true);
-                      t.setBackground(ringGold(false));
-                      t.setOnFocusChangeListener((v, f) -> {
-                          v.setBackground(ringGold(f));
-                          v.setScaleX(f ? 1.25f : 1f);
-                          v.setScaleY(f ? 1.25f : 1f);
-                          if (!f) return;
-                          title.setText("◆‹   " + tabs[tab] + "   ›◆");
-                          list.removeAllViews();
-                          for (int k = 0; k < items[tab].length; k++) {
-                              final Runnable act = acts[tab][k];
-                              final TextView row = text(items[tab][k], 17, 0xFF67E8F9, false);
-                              row.setFocusable(true);
-                              row.setClickable(true);
-                              row.setGravity(Gravity.CENTER);
-                              row.setPadding(0, dp(6), 0, dp(6));
-                              row.setOnFocusChangeListener((x, on) -> ((TextView) x).setTextColor(on ? 0xFFFBBF24 : 0xFF67E8F9));
-                              row.setOnClickListener(x -> { md.dismiss(); act.run(); });
-                              list.addView(row);
-                          }
-                      });
-                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(78), dp(78));
-                      lp.setMargins(dp(14), dp(14), dp(14), dp(14));
-                      tiles.addView(t, lp);
-                      if (i == 0) first = t;
+                  for (int i = 0; i < labels.length; i++) {
+                      final Runnable act = acts[i];
+                      TextView row = text(labels[i], 17, Color.WHITE, false);
+                      row.setGravity(Gravity.CENTER);
+                      row.setFocusable(true);
+                      row.setClickable(true);
+                      row.setPadding(dp(8), dp(10), dp(8), dp(10));
+                      row.setOnFocusChangeListener((v, f) -> v.setBackground(goldSel(f)));
+                      row.setOnClickListener(v -> { md.dismiss(); act.run(); });
+                      list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                      if (i == 0) first = row;
                   }
-                  root.addView(tiles);
-                  LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-1, 0, 1f);
-                  slp.setMargins(dp(180), dp(6), dp(180), 0);
-                  root.addView(sv, slp);
-                  title.setPadding(0, dp(6), 0, dp(14));
-                  root.addView(title);
-                  md.setContentView(root);
+                  card.addView(sv, new LinearLayout.LayoutParams(0, -1, 1.5f));
+                  back.addView(card, new FrameLayout.LayoutParams(dp(600), dp(360), Gravity.CENTER));
+                  md.setContentView(back);
                   md.show();
-                  first.requestFocus();
+                  if (first != null) first.requestFocus();
+              }
+
+              void openTileMenu(final String[] icons, final String[] tabs, final String[][] items, final Runnable[][] acts) {
+                  String[] labels = new String[tabs.length];
+                  Runnable[] open = new Runnable[tabs.length];
+                  for (int i = 0; i < tabs.length; i++) {
+                      final int n = i;
+                      labels[i] = icons[i] + "   " + tabs[i];
+                      open[i] = () -> openCard(icons[n], tabs[n], items[n], acts[n]);
+                  }
+                  openCard("📺", "القائمة", labels, open);
               }
 
               // تعديل دفعة واحدة
@@ -3988,52 +3993,13 @@ jobs:
               }
 
               void openEditMenu() {
-                  final Dialog md = new Dialog(this, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
-                  FrameLayout back = new FrameLayout(this);
-                  back.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-                  LinearLayout box = box(false, false);
-                  box.setGravity(Gravity.CENTER_VERTICAL);
-                  box.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xF5000000, 0xF06B6B6B }));
-                  LinearLayout left = box(true, false);
-                  left.setGravity(Gravity.CENTER);
-                  TextView pen = text("✎", 60, Color.WHITE, false);
-                  pen.setGravity(Gravity.CENTER);
-                  GradientDrawable c = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] { 0xFF2DD4E0, 0xFFC000E0 });
-                  c.setShape(GradientDrawable.OVAL);
-                  pen.setBackground(c);
-                  left.addView(pen, new LinearLayout.LayoutParams(dp(120), dp(120)));
-                  left.addView(text("EDIT", 22, 0xFFE8D667, true));
-                  box.addView(left, new LinearLayout.LayoutParams(0, -1, 1f));
-                  LinearLayout list = box(true, false);
-                  list.setGravity(Gravity.CENTER_VERTICAL);
-                  String[] labels = { "⚡  EDIT FAV", "📺  EDIT CHANNEL", "⬆  UPLOAD TO USB", "⬇  DOWNLOAD FROM USB", "✖  DELETE ALL" };
-                  Runnable[] acts = { this::editFavorites, this::openBulkEdit, () -> usbBackup(false), () -> usbBackup(true),
-                      () -> new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                          .setTitle("حذف جميع القنوات؟").setMessage("لا يمكن التراجع. انسخ إلى USB أولاً.")
-                          .setPositiveButton("حذف", (d, w) -> iptvChannelsFile().delete())
-                          .setNegativeButton(tr("close"), null).show() };
-                  View first = null;
-                  for (int i = 0; i < labels.length; i++) {
-                      final Runnable act = acts[i];
-                      TextView row = text(labels[i], 17, Color.WHITE, false);
-                      row.setGravity(Gravity.CENTER);
-                      row.setFocusable(true);
-                      row.setClickable(true);
-                      row.setPadding(0, dp(11), 0, dp(11));
-                      row.setOnFocusChangeListener((v, f) -> {
-                          GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] { 0xFF000000, 0xFFC8A01E });
-                          g.setCornerRadius(dp(8));
-                          v.setBackground(f ? g : null);
-                      });
-                      row.setOnClickListener(v -> { md.dismiss(); act.run(); });
-                      list.addView(row, new LinearLayout.LayoutParams(-1, -2));
-                      if (i == 0) first = row;
-                  }
-                  box.addView(list, new LinearLayout.LayoutParams(0, -1, 1.5f));
-                  back.addView(box, new FrameLayout.LayoutParams(dp(600), dp(330), Gravity.CENTER));
-                  md.setContentView(back);
-                  md.show();
-                  first.requestFocus();
+                  openCard("✎", "EDIT",
+                      new String[] { "⚡  EDIT FAV", "📺  EDIT CHANNEL", "⬆  UPLOAD TO USB", "⬇  DOWNLOAD FROM USB", "✖  DELETE ALL" },
+                      new Runnable[] { this::editFavorites, this::openBulkEdit, () -> usbBackup(false), () -> usbBackup(true),
+                          () -> new AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                              .setTitle("حذف جميع القنوات؟").setMessage("لا يمكن التراجع. انسخ إلى USB أولاً.")
+                              .setPositiveButton("حذف", (d, w) -> iptvChannelsFile().delete())
+                              .setNegativeButton(tr("close"), null).show() });
               }
 
               void editFavorites() {
