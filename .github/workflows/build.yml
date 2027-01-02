@@ -88,7 +88,7 @@ jobs:
           android {
               namespace 'com.shashti.tv'
               compileSdk 36
-              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 105; versionName '50.55-CARD-MENU' }
+              defaultConfig { applicationId 'com.shashti.tv'; minSdk 21; targetSdk 34; versionCode 106; versionName '50.56-STRONG' }
 
               // Produce a smaller APK for each CPU architecture instead of bundling
               // every native VLC binary into one very large APK.
@@ -2154,6 +2154,80 @@ jobs:
                       }
                       bar.addView(text("HD    •    🔊 Audio    •    CC Subtitle    •    ⓘ Info   (MENU)", 11, 0xFF94A3B8, false));
                   }
+                  final boolean strong = prefs.getInt("ib_style", 0) == 15;
+                  final TextView sPct = text("0%", 16, 0xFF111827, true);
+                  final TextView sRes = text("--", 16, 0xFF111827, true);
+                  if (strong) {
+                      for (View v : new View[] { nameTv, numTv, epgTv, srcTv })
+                          ((ViewGroup) v.getParent()).removeView(v);
+                      bar.removeAllViews();
+                      bar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+                      bar.setBackgroundColor(0);
+                      bar.setPadding(0, 0, 0, 0);
+                      for (TextView t : new TextView[] { numTv, nameTv, epgTv, srcTv }) {
+                          t.setTextColor(0xFF111827);
+                          t.setTextSize(17);
+                          t.setGravity(Gravity.CENTER);
+                          t.setPadding(dp(8), dp(3), dp(8), dp(3));
+                          t.setBackground(capsule(0xFFDBE4F3, 0xFFC3CFE8, 18));
+                      }
+                      nameTv.setBackground(capsule(0xFFFDE68A, 0xFFFBBF24, 18));
+                      epgTv.setTextSize(11);
+                      epgTv.setMaxLines(3);
+                      LinearLayout row = box(false, false);
+                      row.setGravity(Gravity.BOTTOM);
+                      LinearLayout left = box(true, false);
+                      left.setBackground(capsule(0xFFE3F1E6, 0xFFAFCFB9, 40));
+                      left.setPadding(dp(22), dp(8), dp(22), dp(8));
+                      LinearLayout top = box(false, false);
+                      top.addView(numTv, new LinearLayout.LayoutParams(dp(90), -2));
+                      LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+                      np.leftMargin = dp(8);
+                      top.addView(nameTv, np);
+                      left.addView(top);
+                      left.addView(epgTv, new LinearLayout.LayoutParams(-1, -2));
+                      row.addView(left, new LinearLayout.LayoutParams(0, -2, 1.3f));
+                      LinearLayout mid = box(true, false);
+                      mid.setGravity(Gravity.CENTER_HORIZONTAL);
+                      LinearLayout dots = box(false, false);
+                      for (int i = 0; i < 5; i++) {
+                          View dot = new View(this);
+                          GradientDrawable dg = capsule(0xFF7FA9B8, 0xFF3F6E80, 20);
+                          dot.setBackground(dg);
+                          LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(24), dp(24));
+                          dl.setMargins(dp(3), i == 0 || i == 4 ? dp(12) : 0, dp(3), 0);
+                          dots.addView(dot, dl);
+                      }
+                      mid.addView(dots);
+                      TextView tvIcon = text("📺", 36, Color.WHITE, false);
+                      tvIcon.setGravity(Gravity.CENTER);
+                      GradientDrawable ring = new GradientDrawable();
+                      ring.setShape(GradientDrawable.OVAL);
+                      ring.setColor(0xFF64748B);
+                      ring.setStroke(dp(12), 0xFF4ADE40);
+                      tvIcon.setBackground(ring);
+                      mid.addView(tvIcon, new LinearLayout.LayoutParams(dp(110), dp(110)));
+                      row.addView(mid, new LinearLayout.LayoutParams(-2, -2));
+                      LinearLayout right = box(true, false);
+                      TextClock clock = new TextClock(this);
+                      clock.setFormat12Hour("hh : mm");
+                      clock.setFormat24Hour("HH : mm");
+                      clock.setTextColor(0xFFFACC15);
+                      clock.setTextSize(20);
+                      clock.setGravity(Gravity.CENTER);
+                      right.addView(clock);
+                      LinearLayout cap = box(true, false);
+                      cap.setBackground(capsule(0xFFE3F1E6, 0xFFAFCFB9, 40));
+                      cap.setPadding(dp(22), dp(8), dp(22), dp(8));
+                      cap.addView(srcTv, new LinearLayout.LayoutParams(-1, -2));
+                      LinearLayout nums = box(false, false);
+                      nums.addView(sPct, new LinearLayout.LayoutParams(0, -2, 1f));
+                      nums.addView(sRes);
+                      cap.addView(nums);
+                      right.addView(cap);
+                      row.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+                      bar.addView(row);
+                  }
                   final LinearLayout vod = box(false, false);
                   vod.setPadding(dp(24), dp(16), dp(24), dp(16));
                   vod.setBackground(panelBg(true));
@@ -2244,6 +2318,11 @@ jobs:
                               playing ? (int) Math.min(98, 60 + kb / 30) : 0,
                               playing ? (track == null ? 80 : track.height >= 1000 ? 96 : track.height >= 700 ? 88 : 74) : 0 };
                           for (int i = 0; i < 2; i++) { sq[i].setProgress(level[i]); sqText[i].setText(level[i] + "%" + (i == 1 ? snr(level[i]) : "")); lastLevel[i] = level[i]; }
+                          if (strong) {
+                              sPct.setText(level[0] + "%");
+                              sRes.setText(track == null ? "--" : track.height + "p");
+                              srcTv.setText(TextUtils.isEmpty(list.get(cur[0]).group) ? list.get(cur[0]).source : list.get(cur[0]).group);
+                          }
                           if (z12) {
                               int hh = track == null ? 0 : track.height;
                               vidTv.setText(track == null ? "Vid: --" : "Vid: " + track.codec.toUpperCase(Locale.ROOT) + "   " + track.width + "x" + hh);
@@ -2916,7 +2995,7 @@ jobs:
                   final boolean right = style == 1 || style == 12;
                   final int side = right ? Gravity.RIGHT : Gravity.LEFT;
                   final int pal = PAL[prefs.getInt("sl_color", 0)];
-                  int w = (int) (getResources().getDisplayMetrics().widthPixels * (style == 13 ? 0.48f : style == 11 ? 0.40f : style == 12 ? 0.40f : style == 10 ? 0.43f : style == 9 ? 0.40f : style == 8 ? 0.30f : style == 7 ? 0.44f : style >= 5 ? 0.38f : style == 3 ? 0.42f : style == 4 ? 0.23f : 0.30f));
+                  int w = (int) (getResources().getDisplayMetrics().widthPixels * (style == 14 ? 0.46f : style == 13 ? 0.48f : style == 11 ? 0.40f : style == 12 ? 0.40f : style == 10 ? 0.43f : style == 9 ? 0.40f : style == 8 ? 0.30f : style == 7 ? 0.44f : style >= 5 ? 0.38f : style == 3 ? 0.42f : style == 4 ? 0.23f : 0.30f));
                   final List<View> follow = new ArrayList<>();
                   final ProgressBar[] sqBars = new ProgressBar[2];
                   final TextView[] sqNums = new TextView[2];
@@ -2924,6 +3003,7 @@ jobs:
                   head.setGravity(Gravity.CENTER);
                   final ImageView cardLogo = new ImageView(this);
                   final TextView listEpg = text("", 13, Color.WHITE, false);
+                  final TextView[] pills = { silverPill(""), silverPill(""), silverPill("") };
                   final ProgressBar listPb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
                   final TextView foot = text("", 12, style == 5 ? 0xFFEAB308 : 0xFFE2E8F0, false);
 
@@ -2942,6 +3022,7 @@ jobs:
                           float hue = (SystemClock.uptimeMillis() % 3600L) / 10f;
                           if (style == 7) { sel.setColors(new int[] { 0xF02FA8F5, 0xF00D5BB5 }); sel.setStroke(dp(2), 0xFF81D4FA); }
                           else if (style == 8) { sel.setColors(new int[] { 0xF0112B55, 0xF0163B73 }); sel.setStroke(dp(2), 0xFF3B9DFF); }
+                          else if (style == 14) { sel.setColors(new int[] { 0xFFFBBF24, 0xFFF59E0B }); sel.setStroke(0, 0); }
                           else if (style == 13) { sel.setColors(new int[] { 0xF0201A04, 0xF0C8A01E }); sel.setStroke(0, 0); }
                           else if (style == 11) { sel.setColors(new int[] { 0xF01A1608, 0xF0302708 }); sel.setStroke(dp(2), 0xFFFACC15); }
                           else if (style == 12) { sel.setColors(new int[] { 0xF01B1F24, 0xF01B1F24 }); sel.setStroke(dp(3), Color.WHITE); }
@@ -2955,7 +3036,7 @@ jobs:
                   };
                   md.setOnDismissListener(d -> {
                       rgb.removeCallbacksAndMessages(null);
-                      if ((style == 7 || style == 8 || style == 10 || style == 13) && fsVideo != null) fsVideo.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
+                      if ((style == 7 || style == 8 || style == 10 || style == 13 || style == 14) && fsVideo != null) fsVideo.setLayoutParams(new FrameLayout.LayoutParams(-1, -1));
                   });
                   rgb.post(rgbSel);
                   final BaseAdapter ad = new BaseAdapter() {
@@ -2984,6 +3065,14 @@ jobs:
                           TextView g = text(c.group, 11, 0xFF29A9F2, false);
                           g.setSingleLine();
                           col.addView(n);
+                          if (style == 14) {
+                              n.setTextColor(0xFF111827);
+                              n.setTextSize(17);
+                              num.setTextColor(0xFF111827);
+                              line.setVisibility(View.GONE);
+                              logo.setVisibility(View.GONE);
+                              g.setVisibility(View.GONE);
+                          }
                           col.addView(g);
                           row.addView(col, new LinearLayout.LayoutParams(0, -2, 1f));
                           if (isFav(c)) row.addView(text("★", 14, 0xFFFFC107, true));
@@ -3063,7 +3152,7 @@ jobs:
                   if (right) ip.rightMargin = w; else ip.leftMargin = w + (style == 2 ? dp(28) : 0);
                   root.addView(info, ip);
                   if (style >= 5) info.setVisibility(View.GONE);
-                  if ((style == 7 || style == 10 || style == 13) && fsBar != null) fsBar.setVisibility(View.GONE);
+                  if ((style == 7 || style == 10 || style == 13 || style == 14) && fsBar != null) fsBar.setVisibility(View.GONE);
 
                   final IndexPick show = p -> {
                       if (p < 0 || p >= shown.size()) return;
@@ -3072,6 +3161,9 @@ jobs:
                       sub.setText(c.group);
                       src.setText(c.source);
                       if (style == 9) loadLogo(cardLogo, c.logo);
+                      pills[0].setText(c.source);
+                      pills[1].setText(c.group);
+                      pills[2].setText(c.name);
                       if (style == 13) rgb.postDelayed(() -> { if (lv.getSelectedItemPosition() == p) loadEpg(c, listEpg, listPb); }, 700L);
                       foot.setText(c.source + "   " + c.group + "     " + (p + 1) + " / " + shown.size());
                   };
@@ -3306,6 +3398,48 @@ jobs:
                       FrameLayout.LayoutParams ep = new FrameLayout.LayoutParams((int) (W * 0.47f), (int) (H * 0.11f), Gravity.TOP | Gravity.LEFT);
                       ep.setMargins((int) (W * 0.50f), (int) (H * 0.785f), 0, 0);
                       root.addView(eb, ep);
+                  }
+                  if (style == 14) {
+                      // خلفية فضية على أربعة أجزاء حول نافذة الفيديو
+                      float[][] parts = { { 0f, 0f, 1f, 0.18f }, { 0f, 0.18f, 0.56f, 0.82f }, { 0.96f, 0.18f, 0.04f, 0.82f }, { 0.56f, 0.52f, 0.40f, 0.48f } };
+                      for (int i = 0; i < parts.length; i++) {
+                          View part = new View(this);
+                          part.setBackgroundColor(i == 0 ? 0xFF2B6CB0 : 0xFFCBD5E1);
+                          FrameLayout holder = new FrameLayout(this);
+                          root.addView(holder, i, new FrameLayout.LayoutParams(-1, -1));
+                          placeAt(holder, part, parts[i][0], parts[i][1], parts[i][2], parts[i][3]);
+                      }
+                      lv.setBackgroundColor(0xFFB6C2D4);
+                      FrameLayout.LayoutParams la = (FrameLayout.LayoutParams) lv.getLayoutParams();
+                      int W = getResources().getDisplayMetrics().widthPixels, H = getResources().getDisplayMetrics().heightPixels;
+                      la.setMargins((int) (W * 0.05f), (int) (H * 0.19f), 0, (int) (H * 0.16f));
+                      lv.setLayoutParams(la);
+                      TextView title = silverPill("تحريك القنوات  📺");
+                      title.setTextSize(22);
+                      placeAt(root, title, 0.62f, 0.04f, 0.33f, 0.10f);
+                      head.setTextColor(Color.WHITE);
+                      head.setGravity(Gravity.CENTER);
+                      head.setBackground(capsule(0xFFEF4444, 0xFF991B1B, 22));
+                      placeAt(root, head, 0.05f, 0.04f, 0.20f, 0.10f);
+                      LinearLayout keyPill = box(false, false);
+                      keyPill.setBackground(capsule(0xFF7FA7D6, 0xFFB7CBE6, 22));
+                      keyPill.setGravity(Gravity.CENTER_VERTICAL);
+                      keyPill.addView(colorKey(0xFF15803D, "المفضلة"));
+                      keyPill.addView(colorKey(0xFFB45309, "بحث"));
+                      keyPill.addView(colorKey(0xFF1D4ED8, "المحرر"));
+                      placeAt(root, keyPill, 0.26f, 0.04f, 0.35f, 0.10f);
+                      String[] captions = { "قمر", "مرسل", "قناة" };
+                      for (int i = 0; i < 3; i++) {
+                          placeAt(root, pills[i], 0.57f, 0.55f + i * 0.085f, 0.30f, 0.07f);
+                          placeAt(root, text(captions[i], 16, 0xFF1F2937, true), 0.89f, 0.56f + i * 0.085f, 0.07f, 0.07f);
+                      }
+                      TextView bottom = silverPill("OK اختيار          ◀ تحريك الباقات          BACK خروج");
+                      placeAt(root, bottom, 0.15f, 0.87f, 0.70f, 0.09f);
+                      if (fsVideo != null) {
+                          FrameLayout.LayoutParams vp = new FrameLayout.LayoutParams((int) (W * 0.40f), (int) (H * 0.34f), Gravity.TOP | Gravity.LEFT);
+                          vp.setMargins((int) (W * 0.56f), (int) (H * 0.18f), 0, 0);
+                          fsVideo.setLayoutParams(vp);
+                      }
                   }
                   md.setContentView(root);
                   md.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -3644,8 +3778,8 @@ jobs:
               }
 
               // ===== المظهر =====
-              static final String[] IB_STYLES = { "كلاسيكي سفلي", "بطاقة عائمة", "علوي", "مصغر", "بطاقة جانبية", "احترافي ذهبي", "احترافي أخضر", "ذهبي رسيفر", "FREEBOX Z12 PLUS MODE", "Modren style", "Royal Gold", "TIGER ONE BILLION MODE", "TIGER ONE BILLION SHINE", "Define Os Mode", "PULSE Panther" };
-              static final String[] SL_STYLES = { "يسار كلاسيكي", "يمين", "بطاقة عائمة", "عريضة", "مصغرة", "لوحة ذهبية", "لوحة خضراء", "FREEBOX Z12 PLUS MODE", "Modren style", "Be out Q style", "TIGER ONE BILLION MODE", "TIGER ONE BILLION SHINE", "Define Os Mode", "PULSE Panther" };
+              static final String[] IB_STYLES = { "كلاسيكي سفلي", "بطاقة عائمة", "علوي", "مصغر", "بطاقة جانبية", "احترافي ذهبي", "احترافي أخضر", "ذهبي رسيفر", "FREEBOX Z12 PLUS MODE", "Modren style", "Royal Gold", "TIGER ONE BILLION MODE", "TIGER ONE BILLION SHINE", "Define Os Mode", "PULSE Panther", "STRONG SRT 4902 MODE" };
+              static final String[] SL_STYLES = { "يسار كلاسيكي", "يمين", "بطاقة عائمة", "عريضة", "مصغرة", "لوحة ذهبية", "لوحة خضراء", "FREEBOX Z12 PLUS MODE", "Modren style", "Be out Q style", "TIGER ONE BILLION MODE", "TIGER ONE BILLION SHINE", "Define Os Mode", "PULSE Panther", "STRONG SRT 4902 MODE" };
               static final String[] PAL_NAMES = { "رمادي داكن", "أسود", "أزرق", "أخضر", "بنفسجي", "أحمر" };
               static final int[] PAL = { 0x14181D, 0x000000, 0x0B2A5B, 0x0B3D2E, 0x2E1065, 0x4C0519 };
               static final String[] ACC_NAMES = { "أصفر", "أخضر", "سماوي", "أبيض", "برتقالي", "وردي" };
@@ -4012,6 +4146,28 @@ jobs:
                       .setMultiChoiceItems(names, ck, (d, i, on) -> { if (on) fav.add(all.get(i).url); else fav.remove(all.get(i).url); })
                       .setPositiveButton(tr("save"), (d, w) -> prefs.edit().putStringSet(PREF_FAVS, fav).apply())
                       .setNegativeButton(tr("close"), null).show();
+              }
+
+              GradientDrawable capsule(int top, int bottom, int radius) {
+                  GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] { top, bottom });
+                  g.setCornerRadius(dp(radius));
+                  g.setStroke(dp(2), 0xFFF8FAFC);
+                  return g;
+              }
+
+              void placeAt(FrameLayout root, View v, float x, float y, float w, float h) {
+                  int W = getResources().getDisplayMetrics().widthPixels, H = getResources().getDisplayMetrics().heightPixels;
+                  FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams((int) (W * w), (int) (H * h), Gravity.TOP | Gravity.LEFT);
+                  lp.setMargins((int) (W * x), (int) (H * y), 0, 0);
+                  root.addView(v, lp);
+              }
+
+              TextView silverPill(String label) {
+                  TextView t = text(label, 15, 0xFF111827, true);
+                  t.setGravity(Gravity.CENTER);
+                  t.setSingleLine();
+                  t.setBackground(capsule(0xFF9FB4D0, 0xFFD6DEEA, 20));
+                  return t;
               }
 
               void openSavedChannelsDialog(final String filterSource) {
